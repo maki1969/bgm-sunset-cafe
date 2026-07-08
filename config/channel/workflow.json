@@ -1,0 +1,17 @@
+{
+  "workflow": {
+    "stages": {
+      "planning": {
+        "phases": ["planning", "planning-approved", "prepared"]
+      },
+      "production": {
+        "phases": ["mastered"]
+      },
+      "publishing": {
+        "phases": ["publishing", "complete"]
+      }
+    },
+    "collections_dir": "collections/planning",
+    "live_dir": "collections/live"
+  }
+}

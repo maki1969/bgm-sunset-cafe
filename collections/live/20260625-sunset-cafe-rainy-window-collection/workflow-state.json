@@ -1,0 +1,31 @@
+{
+  "collection_name": "rain on the pier window",
+  "theme": "rainy-window",
+  "created_at": "2026-06-25T01:53:48.000Z",
+  "updated_at": "2026-06-25T02:14:26.495557-07:00",
+  "stage": "live",
+  "phase": "complete",
+  "selected_plan": "A",
+  "track_count": 22,
+  "music_engine": "suno",
+  "planning": {},
+  "assets": {
+    "thumbnail": false,
+    "loop_video": false,
+    "music_prompts": true,
+    "raw_master": null,
+    "master_audio": null,
+    "master_video": null,
+    "description": false
+  },
+  "upload": {
+    "video_id": "9HXIZ2R3tWU",
+    "video_url": "https://www.youtube.com/watch?v=9HXIZ2R3tWU",
+    "publish_at": "2026-06-26T12:00:00-07:00"
+  },
+  "scene_phrases": {
+    "en": "rain on the pier window",
+    "ja": "埠頭の窓に降る雨",
+    "de": "Regen am Fenster der Seebrücke"
+  }
+}

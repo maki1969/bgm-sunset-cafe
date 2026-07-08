@@ -1,0 +1,26 @@
+title: Strawberry Milk Boba
+mode: instrumental
+patterns:
+  - name_jp: 最初の一口
+    name_en: First Sip
+    scenes:
+      - a tall pink boba cup condensing on a wooden desk, a straw pushed through the lid slowly, notebook pages still blank, soft afternoon sun catching the tapioca pearls through the glass
+    tempo: slow
+
+  - name_jp: 窓際の集中
+    name_en: Window Focus
+    scenes:
+      - fingers moving across a keyboard by a wide cafe window, the boba cup half-finished beside a stack of notes, filtered light shifting across the table as clouds pass
+    tempo: gentle
+
+  - name_jp: 作業が乗る時間
+    name_en: Deep in the Flow
+    scenes:
+      - Solo Piano rising softly above a steady groove, the cafe blurring into background warmth, a highlighter marking lines, boba straw tapping once against the cup rim
+    tempo: gentle
+
+  - name_jp: 夕暮れ前の余韻
+    name_en: Afternoon Fade
+    scenes:
+      - the last tapioca pearls settling at the bottom of an empty cup, notes spread open but pen set down, warm amber light filling the window corner, a quiet sense of something finished
+    tempo: slow

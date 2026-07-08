@@ -1,0 +1,32 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Secrets
+auth/client_secrets.json
+auth/token.json
+.env
+
+# Generated media (audio/video/images) — too large for git
+*.mp3
+*.mp4
+*.wav
+*.m4a
+*.aac
+*.mov
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.webp
+
+# Ephemeral / cache
+tmp/
+data/*.lock

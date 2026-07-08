@@ -1,0 +1,55 @@
+{
+  "collection_name": "Strawberry Milk Boba",
+  "theme": "strawberry-milk-boba",
+  "created_at": "2026-06-15T10:35:46.000Z",
+  "updated_at": "2026-06-15T05:04:17.912540-07:00",
+  "stage": "live",
+  "phase": "complete",
+  "mp3_count": 26,
+  "selected_plan": "C",
+  "track_count": 12,
+  "music_engine": "suno",
+  "planning": {
+    "target_persona": "Tyler",
+    "music": {
+      "engine": "suno",
+      "mood": [
+        "mellow",
+        "focused",
+        "warm"
+      ],
+      "atmosphere": "a soft afternoon in a coastal cafe, a pink boba drink on a wooden desk, gentle light shifting as pages turn and keys click",
+      "tempo": "slow",
+      "instruments": [
+        "upright bass",
+        "muted trumpet",
+        "solo piano",
+        "lofi drum kit"
+      ],
+      "exclude": [
+        "electric guitar solos",
+        "aggressive percussion"
+      ]
+    }
+  },
+  "assets": {
+    "thumbnail": true,
+    "loop_video": false,
+    "music_prompts": true,
+    "raw_master": "master.mp3",
+    "master_audio": "master.mp3",
+    "music_approved": true,
+    "master_video": "Cafe-Strawberry-Milk-Boba-Master.mp4",
+    "description": true
+  },
+  "upload": {
+    "video_id": "RjXNTDQVCG4",
+    "video_url": "https://www.youtube.com/watch?v=RjXNTDQVCG4",
+    "publish_at": "2026-06-15T20:00:00-07:00"
+  },
+  "scene_phrases": {
+    "en": "Strawberry milk boba, soft afternoon light",
+    "ja": "午後の光と、ピンクのストロベリークリームボバ",
+    "de": "Ein Traum in Rosa: Erdbeer-Sahne-Boba"
+  }
+}

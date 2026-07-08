@@ -1,0 +1,28 @@
+title: "mango iced tea at the beach bar"
+theme: "cafe-afternoon"
+mode: instrumental
+
+patterns:
+  - name_jp: ビーチバーの午後
+    name_en: Open-Air Bar, High Noon
+    tempo: moderate
+    scenes:
+      - a tall mango iced tea sweating in the afternoon sun, a laptop open under a canvas umbrella, white sand just past the deck rail, surf gentle and unhurried, no rain sound effects, no white noise, no ambient noise
+
+  - name_jp: 海風とアイスティー
+    name_en: Breeze and Condensation
+    tempo: gentle
+    scenes:
+      - a straw stirring slow circles in an orange-yellow glass, palm shadow swaying across an open notebook, soft conversation two tables over, ocean haze blurring the horizon, no rain sound effects, no white noise, no ambient noise
+
+  - name_jp: 仕事が終わる前の一杯
+    name_en: Last Task Before Sundown
+    tempo: moderate
+    scenes:
+      - the sun dropping toward the water, a nearly-empty iced tea glass with a spent slice of mango, a laptop finally closed and pushed aside, the day's work done, no rain sound effects, no white noise, no ambient noise
+
+  - name_jp: 夕方のビーチバー
+    name_en: Golden Hour at the Beach Bar
+    tempo: gentle
+    scenes:
+      - warm evening light turning the beach gold, a fresh mango iced tea arriving just as the work is done, the bartender moving slowly behind the counter, first stars just appearing above the water, no rain sound effects, no white noise, no ambient noise

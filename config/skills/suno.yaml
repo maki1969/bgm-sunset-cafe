@@ -1,0 +1,10 @@
+# config/skills/suno.yaml — Ker-Choo CHILL チャンネル固有設定
+# docs/channel/channel-direction.md の決定を転記
+
+workspace_name: "ker-choo-chill"
+
+genre_line: "jazzhop, chillhop, lo-fi hip hop, mellow jazz piano, smooth electric guitar, snappy boom bap beat, 105 bpm, upbeat groove, lively ambient, breezy mood, warm and fluid, perfect for walking. A smooth and breezy track with a comfortable, lively walking-paced groove."
+
+exclude_styles: "trap, 808 bass drops, EDM, aggressive percussion, sad emotional, heavy metal, opera, vinyl crackle, heavy reverb, slow ballad"
+
+vocal_metatag: "[Vocal Style: soft male vocals, laid-back melodic flow]"

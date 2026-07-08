@@ -1,0 +1,54 @@
+{
+  "collection_name": "golden hour at the boardwalk",
+  "theme": "golden-hour-boardwalk",
+  "created_at": "2026-06-11T04:48:23.000Z",
+  "updated_at": "2026-06-23T19:23:35.629151-07:00",
+  "stage": "live",
+  "phase": "complete",
+  "selected_plan": "A",
+  "track_count": 22,
+  "music_engine": "suno",
+  "planning": {
+    "target_persona": "Sofia",
+    "music": {
+      "engine": "suno",
+      "mood": [
+        "warm",
+        "mellow",
+        "drifting"
+      ],
+      "atmosphere": "golden afternoon light on a California boardwalk cafe, salt air and iced lemonade, retro jazz hop drifting toward dusk",
+      "tempo": "slow",
+      "instruments": [
+        "upright bass",
+        "muted trumpet",
+        "soft piano",
+        "vinyl crackle"
+      ],
+      "exclude": [
+        "electric guitar",
+        "trap drums",
+        "808 bass"
+      ]
+    }
+  },
+  "assets": {
+    "thumbnail": true,
+    "loop_video": false,
+    "music_prompts": true,
+    "raw_master": null,
+    "master_audio": null,
+    "master_video": null,
+    "description": false
+  },
+  "upload": {
+    "video_id": "im7eJz1EVrY",
+    "video_url": "https://www.youtube.com/watch?v=im7eJz1EVrY",
+    "publish_at": "2026-06-24T20:00:00-07:00"
+  },
+  "scene_phrases": {
+    "en": "golden hour at the boardwalk",
+    "ja": "黄昏のボードウォーク",
+    "de": "Goldene Stunde an der Strandpromenade"
+  }
+}

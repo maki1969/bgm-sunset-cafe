@@ -1,0 +1,32 @@
+{
+  "collection_name": "just before the fog lifts",
+  "theme": "fog-lifts",
+  "created_at": "2026-06-25T00:00:00.000Z",
+  "updated_at": "2026-06-25T03:05:07.327189-07:00",
+  "stage": "live",
+  "phase": "complete",
+  "selected_plan": "A",
+  "track_count": 19,
+  "mp3_count": 19,
+  "music_engine": "suno",
+  "planning": {},
+  "assets": {
+    "thumbnail": true,
+    "loop_video": false,
+    "music_prompts": true,
+    "raw_master": "master.mp3",
+    "master_audio": "master.mp3",
+    "master_video": "Cafe-Fog-Lifts-Master.mp4",
+    "description": true
+  },
+  "upload": {
+    "video_id": "3WktjMvyPwE",
+    "video_url": "https://www.youtube.com/watch?v=3WktjMvyPwE",
+    "publish_at": "2026-06-29T12:00:00-07:00"
+  },
+  "scene_phrases": {
+    "en": "just before the fog lifts",
+    "ja": "霧が晴れる前の静けさ",
+    "de": "Kurz bevor sich der Nebel hebt"
+  }
+}

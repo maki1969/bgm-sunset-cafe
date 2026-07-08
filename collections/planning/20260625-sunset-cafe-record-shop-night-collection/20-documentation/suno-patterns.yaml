@@ -1,0 +1,28 @@
+title: "headphones in at the record shop"
+theme: "record-shop-night"
+mode: instrumental
+
+patterns:
+  - name_jp: 閉店後のレコード棚
+    name_en: After Closing, Still Browsing
+    tempo: slow
+    scenes:
+      - fluorescent light low over rows of vinyl, a cold brew bottle on top of a crate, fingers flipping through jazz records in no particular hurry, the city outside gone quiet, no rain sound effects, no white noise, no ambient noise
+
+  - name_jp: 試聴ブースの深夜
+    name_en: Listening Booth at Midnight
+    tempo: gentle
+    scenes:
+      - oversized headphones over both ears, a record spinning at 33rpm on a felt mat, album artwork propped against the listening booth wall, time slowing to the pace of the needle, no rain sound effects, no white noise, no ambient noise
+
+  - name_jp: レコードが語るもの
+    name_en: What the Record Says
+    tempo: moderate
+    scenes:
+      - a rare pressing discovered in the dollar bin, side B just starting, a half-eaten granola bar on the counter, pen hovering over a want list, the music doing exactly what it promised on the sleeve, no rain sound effects, no white noise, no ambient noise
+
+  - name_jp: 夜明けまで掘る
+    name_en: Digging Until Dawn
+    tempo: slow
+    scenes:
+      - a stack of keepers growing beside an empty cold brew, the first grey light showing under the shop door, headphones still on, the last record of the night playing out to its run-out groove, no rain sound effects, no white noise, no ambient noise

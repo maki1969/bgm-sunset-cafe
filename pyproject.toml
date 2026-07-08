@@ -1,0 +1,13 @@
+[project]
+name = "bgm-channl"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "youtube-channels-automation",
+    "yt-dlp>=2026.6.9",
+]
+
+[tool.uv.sources]
+youtube-channels-automation = { git = "https://github.com/daiki-beppu/youtube-automation", rev = "v5.5.16" }

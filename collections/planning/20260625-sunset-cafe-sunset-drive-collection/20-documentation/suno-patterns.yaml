@@ -1,0 +1,28 @@
+title: "windows down on canyon road"
+theme: "sunset-drive"
+mode: instrumental
+
+patterns:
+  - name_jp: キャニオンロードへの入口
+    name_en: Turning onto Canyon Road
+    tempo: moderate
+    scenes:
+      - chaparral scrub brushing the road shoulder, a takeout coffee cup wedged in the cupholder, canyon walls beginning to close in on either side, late afternoon light raking through oak trees, no rain sound effects, no white noise, no ambient noise
+
+  - name_jp: 崖の縁を走る
+    name_en: Cliff Edge, Windows Down
+    tempo: moderate
+    scenes:
+      - a hairpin turn with a valley view, warm canyon air rushing through open windows, the Pacific just visible between ridgelines, the engine note the only constant, no rain sound effects, no white noise, no ambient noise
+
+  - name_jp: 夕日が山を染める
+    name_en: Sunset Hitting the Ridge
+    tempo: gentle
+    scenes:
+      - the canyon walls turning red and ochre as the sun drops behind the Santa Monica Mountains, a long straight stretch of road empty ahead, dust settling in the golden air, no rain sound effects, no white noise, no ambient noise
+
+  - name_jp: 海へ下る最後の坂
+    name_en: Dropping Down to the Coast
+    tempo: slow
+    scenes:
+      - the canyon road opening onto a view of the Pacific in the last minutes of light, the city far below starting to glow, the drive nearly done but the feeling holding on, no rain sound effects, no white noise, no ambient noise

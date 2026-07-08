@@ -1,0 +1,4 @@
+# config/skills/collection-ideate.yaml — Ker-Choo CHILL チャンネル固有設定
+
+# 1 コレクションあたりのトラック数（90分 ÷ 4分/曲）
+track_count: 22

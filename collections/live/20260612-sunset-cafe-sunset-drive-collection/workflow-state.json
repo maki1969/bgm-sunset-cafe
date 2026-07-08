@@ -1,0 +1,52 @@
+{
+  "collection_name": "Windows Down on the PCH",
+  "theme": "sunset-drive",
+  "created_at": "2026-06-12T07:08:50.000Z",
+  "updated_at": "2026-06-12T01:16:42.115263-07:00",
+  "stage": "planning",
+  "phase": "mastered",
+  "selected_plan": "B",
+  "track_count": 22,
+  "music_engine": "suno",
+  "planning": {
+    "music": {
+      "engine": "suno",
+      "mood": [
+        "warm",
+        "wistful",
+        "open"
+      ],
+      "atmosphere": "a vintage convertible cruising Pacific Coast Highway at golden hour, salt air and fading sunlight",
+      "tempo": "gentle",
+      "instruments": [
+        "upright bass",
+        "muted trumpet",
+        "jazz guitar",
+        "brushed drums"
+      ],
+      "exclude": [
+        "electric guitar solos",
+        "aggressive percussion"
+      ]
+    }
+  },
+  "assets": {
+    "thumbnail": true,
+    "loop_video": false,
+    "music_prompts": true,
+    "raw_master": "master.mp3",
+    "master_audio": "master.mp3",
+    "master_video": "Cafe-Sunset-Drive-Master.mp4",
+    "description": true
+  },
+  "upload": {
+    "video_id": "UIxvEXKgxWQ",
+    "video_url": "https://www.youtube.com/watch?v=UIxvEXKgxWQ",
+    "publish_at": "2026-06-12T20:00:00-07:00"
+  },
+  "scene_phrases": {
+    "en": "Pacific Coast Highway golden hour",
+    "ja": "パシフィックハイウェイのゴールデンアワー",
+    "de": "Abendgold am Pazifikküsten-Highway"
+  }
+}

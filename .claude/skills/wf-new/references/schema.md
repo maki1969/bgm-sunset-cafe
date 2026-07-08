@@ -1,0 +1,170 @@
+# workflow-state.json スキーマ v2
+
+## 3フェーズワークフロー
+
+```
+Phase 1: 企画+素材準備    /wf-new     企画選択 → サムネイル+音楽素材を並列生成 → サムネイル承認
+Phase 2: 制作             /wf-next    Suno DL or Lyria 生成 → ユーザーがミキシング+マスタリング
+Phase 3: 公開             /wf-next    動画→概要欄→アップロード（全自動）
+```
+
+## phase 値
+
+| phase | 意味 | 次のアクション |
+|-------|------|--------------|
+| `planning` | 企画提案前 | /wf-new で企画選択 |
+| `prepared` | サムネ承認済み+音楽素材準備完了 | Suno 作成 or Lyria 生成 → ミキシング+マスタリング |
+| `mastered` | 最終マスター音源配置済み | /wf-next で全自動公開 |
+| `publishing` | 公開フロー実行中 | 自動完了待ち（エラー時は /wf-next で再実行） |
+| `complete` | 全工程完了 | /analytics-analyze で初週パフォーマンス確認 |
+
+`phase` は最後に実行した操作の結果を反映する。自動計算ではなくスキルが明示的に更新する。
+
+## フィールド定義
+
+```json
+{
+  "collection_name": "string",
+  "theme": "string",
+  "created_at": "ISO 8601",
+  "updated_at": "ISO 8601",
+  "stage": "planning | live",
+  "phase": "planning | prepared | mastered | publishing | complete",
+  "selected_plan": "A | B | C | D | E",
+  "track_count": 12,
+  "music_engine": "suno | lyria",
+  "planning": {
+    "music": {
+      "engine": "suno | lyria",
+      "mood": ["mellow", "introspective"],
+      "atmosphere": "rainy harbor at night, mellow jazz by the docks",
+      "tempo": "slow",
+      "instruments": ["soft piano", "saxophone", "upright bass"],
+      "exclude": ["electric guitar", "heavy drums"],
+      "suno_playlist_url": null
+    }
+  },
+  "assets": {
+    "thumbnail": false,
+    "loop_video": false,
+    "music_prompts": false,
+    "music_downloaded": false,
+    "raw_master": null,
+    "master_audio": null,
+    "master_video": null,
+    "description": false
+  },
+  "music_pair_selection": {
+    "updated_at": "ISO 8601",
+    "exceptions_over_limit_count": 1,
+    "exceptions_over_limit": [
+      {
+        "prompt_index": 1,
+        "variant": "a",
+        "title": "Song Title",
+        "source": "01a-Song Title.mp3",
+        "duration_sec": 479.4,
+        "max_song_sec": 300.0,
+        "reason": "all_candidates_over_max_song_sec; selected_shortest_over_limit"
+      }
+    ]
+  },
+  "upload": {
+    "video_id": null,
+    "video_url": null,
+    "publish_at": null
+  }
+}
+```
+
+### assets フィールド詳細
+
+| フィールド | 型 | 説明 |
+|-----------|-----|------|
+| `thumbnail` | boolean | サムネイル生成+承認済み（`10-assets/thumbnail.jpg`） |
+| `loop_video` | boolean / `"failed"` | ループ動画生成済み（`10-assets/loop.mp4`） |
+| `music_prompts` | boolean | 音楽プロンプト/composition 生成済み |
+| `music_downloaded` | boolean | Suno 楽曲のダウンロード完了（`/suno-helper` が記録）。判定は primary: `02-Individual-music/` のファイル実在、secondary: 本フラグ |
+| `raw_master` | string / null | 自動生成された raw master のファイル名（/masterup or /lyria 出力） |
+| `master_audio` | string / null | ユーザーがミキシング+マスタリングした最終マスターのファイル名。`workflow.wf_next.skip_manual_mastering: true`（raw=final 運用）のチャンネルでは `/wf-next` が `raw_master` と同じファイル名を自動設定する |
+| `master_video` | string / null | 生成されたマスター動画のファイル名 |
+| `description` | boolean | YouTube 概要欄生成済み（`20-documentation/descriptions.md`） |
+
+### music_pair_selection フィールド
+
+`bunx tayk suno-select-tracks --allow-best-effort-over-max` で、全候補が `pair_selection.max_song_sec` を超過した prompt から最短候補を例外採用した場合のみ populate される optional top-level state。通常選曲成功時は読み書きしない。
+
+| フィールド | 型 | 説明 |
+|-----------|-----|------|
+| `updated_at` | string | 例外採用情報を記録した日時（ISO 8601 UTC） |
+| `exceptions_over_limit_count` | integer | `max_song_sec` 超過を例外採用した候補数 |
+| `exceptions_over_limit` | object[] | 例外採用候補の詳細 |
+| `exceptions_over_limit[].prompt_index` | integer | Suno prompt の 1-based index |
+| `exceptions_over_limit[].variant` | string / null | `01a-...` の `a` などの variant |
+| `exceptions_over_limit[].title` | string | 採用候補の title |
+| `exceptions_over_limit[].source` | string | 元音源ファイル名 |
+| `exceptions_over_limit[].duration_sec` | number | 実測 duration 秒 |
+| `exceptions_over_limit[].max_song_sec` | number | 設定上限秒 |
+| `exceptions_over_limit[].reason` | string | 例外採用理由 |
+
+### upload フィールド
+
+| フィールド | 型 | 説明 |
+|-----------|-----|------|
+| `video_id` | string / null | YouTube 動画 ID |
+| `video_url` | string / null | YouTube 動画 URL |
+| `publish_at` | string / null | 公開予約日時（ISO 8601） |
+
+### planning フィールド詳細
+
+`planning` は各企画フェーズスキルが populate する正規化メタデータ。`init_collection.py` は空オブジェクト `{}` で初期化する。
+
+#### planning.music
+
+`/suno` または `/lyria` 実行時に populate する。新規コレクションのみ必須化（既存コレクションは未マイグレーション、`/alignment-check` 側でフォールバック実装済み）。
+
+| フィールド | 型 | 必須 | 説明 |
+|-----------|-----|---|------|
+| `planning.music.engine` | `"suno" \| "lyria"` | Yes | 音楽エンジン（top-level `music_engine` と一致）|
+| `planning.music.mood` | string[] | Yes | 感情語 1-3 個（例: `["mellow", "introspective"]`）|
+| `planning.music.atmosphere` | string | Yes | コレクション全体の世界観 1 文（英語）|
+| `planning.music.tempo` | string | Yes | `"very slow"` / `"slow"` / `"gentle"` / `"moderate"` / `"lively"` のいずれか |
+| `planning.music.instruments` | string[] | Yes | 主要楽器のリスト |
+| `planning.music.exclude` | string[] | No | 除外楽器（任意）|
+| `planning.music.suno_playlist_url` | string / null | No | Suno playlist URL（`/suno-helper` が DL 完了時に記録。Suno エンジンのみ。Lyria エンジンでは使用しない）|
+
+**冪等性**: スキル再実行時は `planning.music` 全体を上書きする（merge しない）。
+
+#### その他の planning キー
+
+他スキルが populate するキー（参考）:
+
+| キー | populate するスキル | 用途 |
+|-----|-------------------|-----|
+| `planning.activities` | `/collection-ideate` 等 | プレイリストアクティビティの override (`scripts/playlist_manager.py`) |
+| `planning.target_persona` | `/collection-ideate` | 企画選択時のターゲットペルソナ記録 |
+| `planning.final_title` | `/collection-ideate` | 確定タイトル |
+| `planning.generated` | `/collection-ideate` | 企画完了フラグ |
+
+## ステージ移行
+
+| タイミング | 移行 | トリガー |
+|-----------|------|---------|
+| `/video-upload` 完了 | `planning/` → `live/` | `upload.video_id` が記録された時点 |
+
+## 冪等性ルール
+
+`/wf-next` は `assets` フラグを確認し、`true` / 値ありのステップをスキップする。
+途中エラーで `phase: "publishing"` のまま停止した場合、再実行で未完了ステップのみ実行される。
+
+## 旧スキーマ互換
+
+`steps` キーが存在する workflow-state.json は旧スキーマ（v1）として扱う。
+`/wf-status` は `steps` キーの有無で旧/新スキーマを判別し、旧スキーマの場合は従来の表示を行う。
+旧スキーマの live コレクションは変換不要（読み取り専用）。
+
+## 更新ルール
+
+- 各操作で `updated_at` を現在時刻（ISO 8601 UTC）に上書き
+- `phase` は操作完了時にスキルが明示的に設定
+- `assets` フラグは個別に更新（他フラグに影響しない）

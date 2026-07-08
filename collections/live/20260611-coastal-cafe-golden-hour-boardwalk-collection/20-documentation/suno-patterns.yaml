@@ -1,0 +1,28 @@
+title: "golden hour at the boardwalk"
+theme: "golden-hour-boardwalk"
+mode: instrumental
+
+patterns:
+  - name_jp: 到着の静けさ
+    name_en: First Step on the Boardwalk
+    tempo: slow
+    scenes:
+      - salt-tinged wood planks warm underfoot, a folded newspaper left on an empty cafe chair, soft boardwalk haze stretching toward the low afternoon sun, no rain sound effects, no white noise, no ambient noise
+
+  - name_jp: 夕刻の余裕
+    name_en: Table by the Ocean Rail
+    tempo: gentle
+    scenes:
+      - a tall lemonade glass catching the slant of the sun, paper straw bending toward late-afternoon shadow, distant surf a low hush, bare feet on warm wooden boards, no rain sound effects, no white noise, no ambient noise
+
+  - name_jp: 黄金の時間
+    name_en: Golden Light, Nowhere to Be
+    tempo: moderate
+    scenes:
+      - orange light pooling on a worn cafe table, a sketchbook half-open beside a sweating glass, the horizon bleeding peach and old gold, warm air thick with salt and coffee, no rain sound effects, no white noise, no ambient noise
+
+  - name_jp: 夕暮れのドリフト
+    name_en: Drift Before Dusk
+    tempo: slow
+    scenes:
+      - the last sip of lemonade, long shadows stretching across the boardwalk grain, seagulls gliding low without a sound, the day settling into amber quiet, no rain sound effects, no white noise, no ambient noise

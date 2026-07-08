@@ -1,0 +1,28 @@
+title: "just before the fog lifts"
+theme: "harbor-morning"
+mode: instrumental
+
+patterns:
+  - name_jp: 霧の中の静けさ
+    name_en: Still Inside the Fog
+    tempo: slow
+    scenes:
+      - a dense marine layer muffling the harbor, the outline of a sailboat mast barely visible, a matcha latte warming cold hands at an outdoor table, no wind, no cars, nothing yet, no rain sound effects, no white noise, no ambient noise
+
+  - name_jp: 霧が薄れていく
+    name_en: The Fog Thinning
+    tempo: gentle
+    scenes:
+      - first colour appearing in the fog — pale amber above the rooftops, condensation on a sweating iced matcha glass, a few early joggers passing on the waterfront path, no rain sound effects, no white noise, no ambient noise
+
+  - name_jp: 青空が顔を出す
+    name_en: Blue Appearing Overhead
+    tempo: moderate
+    scenes:
+      - a patch of clear morning sky opening above the bay, the fog retreating fast over the water, sunlight catching the surface of a matcha latte, the day finally beginning, no rain sound effects, no white noise, no ambient noise
+
+  - name_jp: 霧が晴れた後
+    name_en: Cleared, Fresh, Quiet
+    tempo: gentle
+    scenes:
+      - the fog gone completely, the harbour sharp and bright, seagulls drying their wings on a bollard, a second matcha already on order, the whole coast visible and clean, no rain sound effects, no white noise, no ambient noise

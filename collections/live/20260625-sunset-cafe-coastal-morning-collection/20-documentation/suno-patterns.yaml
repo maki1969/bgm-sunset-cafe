@@ -1,0 +1,28 @@
+title: "first light on the harbor"
+theme: "coastal-morning"
+mode: instrumental
+
+patterns:
+  - name_jp: 夜明け前の波止場
+    name_en: Pre-Dawn at the Dock
+    tempo: slow
+    scenes:
+      - dark water reflecting the first pale strip of light on the horizon, rope coils on a wooden dock, a paper cup of black coffee steaming in cold salt air, no birds yet, no engine sounds, no ambient noise, no rain sound effects
+
+  - name_jp: 朝靄のコーヒー
+    name_en: Harbor Mist, First Sip
+    tempo: gentle
+    scenes:
+      - morning fog thinning above the harbor, fishing boats rocking in slow silence, an iced americano sweating on a dockside rail, gulls just beginning to call in the distance, no rain sound effects, no white noise, no ambient noise
+
+  - name_jp: 光が差し込む瞬間
+    name_en: Light Breaking Through
+    tempo: moderate
+    scenes:
+      - golden light splitting the fog above the breakwater, a cafe awning rolled out for the day, the smell of fresh bread and salt air mixing, footsteps on wet stone, no rain sound effects, no white noise, no ambient noise
+
+  - name_jp: 港の朝仕事
+    name_en: Morning Routine by the Water
+    tempo: gentle
+    scenes:
+      - a notebook open beside a cold brew on a harbor-view counter, the first boats heading out past the jetty, morning light turning the bay from grey to silver, quiet and purposeful energy, no rain sound effects, no white noise, no ambient noise

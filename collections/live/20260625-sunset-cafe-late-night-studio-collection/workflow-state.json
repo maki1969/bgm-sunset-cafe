@@ -1,0 +1,31 @@
+{
+  "collection_name": "after the last set",
+  "theme": "late-night-studio",
+  "created_at": "2026-06-25T01:52:58.000Z",
+  "updated_at": "2026-06-25T01:31:21.588524-07:00",
+  "stage": "live",
+  "phase": "complete",
+  "selected_plan": "B",
+  "track_count": 22,
+  "music_engine": "suno",
+  "planning": {},
+  "assets": {
+    "thumbnail": false,
+    "loop_video": false,
+    "music_prompts": true,
+    "raw_master": null,
+    "master_audio": null,
+    "master_video": null,
+    "description": false
+  },
+  "upload": {
+    "video_id": "-pzUsL5_jCI",
+    "video_url": "https://www.youtube.com/watch?v=-pzUsL5_jCI",
+    "publish_at": "2026-06-27T12:00:00-07:00"
+  },
+  "scene_phrases": {
+    "en": "after the last set",
+    "ja": "最後のセット、その後",
+    "de": "Der Moment nach dem letzten Set"
+  }
+}

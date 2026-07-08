@@ -1,0 +1,29 @@
+# config/skills/thumbnail.yaml — SUNSET CAFE チャンネル固有設定
+# docs/channel/channel-direction.md の TTP 決定を転記
+
+image_generation:
+  gemini:
+    brand_background: "#F7E4C5"
+
+    reference_images:
+      default:
+        - "docs/benchmarks/thumbnails/pomodorokafe_05zqPquByS0.jpg"
+        - "docs/benchmarks/thumbnails/pomodorokafe_bW5SqusgdBw.jpg"
+        - "docs/benchmarks/thumbnails/jazzhopcafe_FUzQbrxCsZw.jpg"
+        - "docs/benchmarks/thumbnails/jazzhopcafe_mYGOSAknAuo.jpg"
+        - "docs/benchmarks/thumbnails/chillloficapybara_BseSIOHWo4E.jpg"
+      path_base: channel_dir
+      notes: "pomodorokafe=テキストレイアウト参照 / jazzhopcafe=ロフィアート参照 / chillloficapybara=キャラ×コージー配色参照"
+
+    diff_prompt_template: "Retro cartoon illustration, warm cream background (#F7E4C5), cozy California coastal cafe vibe. A cute rubber-hose style cartoon character on the right side holding a coffee cup, wearing headphones. A coffee drink object (latte, iced coffee, or steaming mug) in the center-left area. Bold text in upper-left: \"{title_first_line}\", thick retro rounded font in dark brown. Warm vintage color palette, soft shadows, no harsh lines. 16:9 horizontal composition. no signature, no autograph, no watermark, no logo, no brand mark, clean corners"
+
+    composition_rules:
+      environment: "warm cream background (#F7E4C5), soft lofi cafe atmosphere, no busy backgrounds"
+      character_count: "1 cute rubber-hose retro cartoon character"
+      character_style: "retro cartoon illustration, rubber-hose animation style, warm vintage colors"
+      character_pose: "right side of frame, holding or sipping coffee, relaxed"
+      accessories: "headphones, coffee cup or drink"
+      text_placement: "bold text upper-left corner"
+      text_lines: "1 main title line, thick retro rounded font, dark brown"
+      drink_object: "coffee drink (latte art, iced coffee, or steaming mug) in center-left"
+      ng: "orange background, zebra crossing, multiple animals walking, flat 2D streetwear style, realistic photo"

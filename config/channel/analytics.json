@@ -1,0 +1,70 @@
+{
+  "benchmark": {
+    "channels": [
+      {
+        "id": "UCi8wqezBudeAiTdKOX571ug",
+        "slug": "jazzhopcafe",
+        "name": "The Jazz Hop Café",
+        "relationship": "aspirational reference - 1.1M登録、カフェジャズの大手"
+      },
+      {
+        "id": "UCGgi5jhiTmIwEgJCPE_XgmA",
+        "slug": "chillloficapybara",
+        "name": "Chill Lofi Capybara",
+        "relationship": "直接競合 - 58K登録、lofi×カフェ系、更新頻度高"
+      },
+      {
+        "id": "UCtC0kMHkUGpPvwgkASgiLGg",
+        "slug": "lofikittychannel",
+        "name": "Lofi Kitty",
+        "relationship": "直接競合 - 95K登録、lofi×カフェ系、更新頻度高"
+      },
+      {
+        "id": "UC_JpMIjkHEwJNT7af6l5v3Q",
+        "slug": "otterspace-lofi",
+        "name": "Otterspace Lofi",
+        "relationship": "直接競合 - 32K登録、lofi系、エンゲージメント高"
+      },
+      {
+        "id": "UC9TSJgfcn7yK3v0vEft2Qlw",
+        "slug": "pomodorokafe",
+        "name": "pomodorokafe.",
+        "relationship": "直接競合 - 38K登録、平均再生数11K と高パフォーマンス"
+      },
+      {
+        "id": "UCXALb5-GZ4k_9Va0n7Hvt6A",
+        "slug": "easemod",
+        "name": "easemod",
+        "relationship": "S級TTP対象 - 6.9K登録・52万再生・VPH72、grooveonpli/GroovePaletteCafeがTTP元"
+      },
+      {
+        "id": "UCj5O1um3Y-3_-WkHgSYzEbw",
+        "slug": "groovepalettecafe",
+        "name": "Groove Palette Cafe",
+        "relationship": "新興TTP追随 - 654登録・43K再生（1.5ヶ月）、@easemodeをTTP、トレンド観測用"
+      },
+      {
+        "id": "UCSCcxXdfsRkrIv5e1aTFEPw",
+        "slug": "grooveonpli",
+        "name": "grooveonpli",
+        "relationship": "新興TTP追随 - 496登録・71K再生（2ヶ月）、@easemodeをTTP、143倍の再生/登録倍率"
+      },
+      {
+        "id": "UC-dy_RFNcImM6yUjd-yC1Bw",
+        "slug": "jbbgroovemood",
+        "name": "JBB Groove Mood",
+        "relationship": "成長期競合 - 8.2K登録・330K再生（6ヶ月）、TTP参照用"
+      },
+      {
+        "id": "UClum-6JJVQQ0nLwvXX8ospw",
+        "slug": "haeunplaylist",
+        "name": "HaPLi",
+        "relationship": "成長期競合 - 8.8K登録・230K再生（1.5年）、TTP参照用"
+      }
+    ],
+    "scan_recent": 50,
+    "min_views": 10000,
+    "freshness_days": 3,
+    "analyze_thumbnails": true
+  }
+}

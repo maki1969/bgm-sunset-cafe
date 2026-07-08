@@ -1,0 +1,31 @@
+{
+  "collection_name": "headphones in at the record shop",
+  "theme": "record-shop-night",
+  "created_at": "2026-06-25T01:55:17.000Z",
+  "updated_at": "2026-06-25T01:55:17.000Z",
+  "stage": "planning",
+  "phase": "planning",
+  "selected_plan": "A",
+  "track_count": 22,
+  "music_engine": "suno",
+  "planning": {},
+  "assets": {
+    "thumbnail": false,
+    "loop_video": false,
+    "music_prompts": true,
+    "raw_master": null,
+    "master_audio": null,
+    "master_video": null,
+    "description": false
+  },
+  "upload": {
+    "video_id": null,
+    "video_url": null,
+    "publish_at": null
+  },
+  "scene_phrases": {
+    "en": "headphones in at the record shop",
+    "ja": "レコード屋、ヘッドフォンの中から",
+    "de": "Kopfhörer an im Plattenladen"
+  }
+}

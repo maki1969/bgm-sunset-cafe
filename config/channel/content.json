@@ -1,0 +1,76 @@
+{
+  "genre": {
+    "primary": "lofi",
+    "style": "retro-cartoon-jazz-hop",
+    "context": "study-work-cafe"
+  },
+  "tags": {
+    "base": [
+      "ker-choo chill",
+      "jazz hop",
+      "lofi",
+      "chill",
+      "beats",
+      "instrumental",
+      "coffee",
+      "cafe music",
+      "study music",
+      "lo-fi music",
+      "chillhop",
+      "west coast vibes",
+      "retro cartoon",
+      "background music"
+    ],
+    "themes": {
+      "coastal_morning": ["coastal cafe", "morning lofi", "Pacific Coast beats"],
+      "cafe_afternoon": ["cafe afternoon", "jazz hop cafe", "chill study beats"],
+      "sunset_drive": ["sunset drive", "West Coast vibes", "California lofi"],
+      "late_night_studio": ["midnight jazz", "late night lofi", "studio vibes"],
+      "rainy_window": ["rainy day lofi", "window vibes", "California winter beats"]
+    }
+  },
+  "descriptions": {
+    "opening": "☕ Freshly Brewed Retro Beats\n\nKer-Choo CHILL is a retro cartoon jazz hop lofi channel.\nServing West Coast-inspired jazz hop lofi beats, daily!\n\nFeaturing public domain retro cartoon art 🎞️",
+    "sub_opening": "Perfect for studying, working, or just soaking in that California coastal vibe.",
+    "perfect_for": [
+      "Study & Deep Focus Sessions",
+      "Work & Remote Work Background",
+      "Cafe & Chill Relaxation",
+      "Creative Work & Flow State"
+    ],
+    "hashtags": [
+      "#lofihiphop",
+      "#jazzhop",
+      "#studymusic",
+      "#cafemusic",
+      "#chillbeats"
+    ]
+  },
+  "title": {
+    "template": "{scene}. {emoji} {context} jazz hop lofi beats",
+    "default_activity": "Study",
+    "theme_scenes": {
+      "coastal_morning": {
+        "activities": "Study, Work, Morning Routine",
+        "scene": "first light on the Pacific Coast"
+      },
+      "cafe_afternoon": {
+        "activities": "Work, Study, Relax",
+        "scene": "afternoon at a coastal cafe"
+      },
+      "sunset_drive": {
+        "activities": "Relax, Creative Work, Commute",
+        "scene": "Pacific Coast Highway golden hour"
+      },
+      "late_night_studio": {
+        "activities": "Focus, Deep Work, Night Study",
+        "scene": "midnight session at the jazz studio"
+      },
+      "rainy_window": {
+        "activities": "Relax, Study, Reading",
+        "scene": "winter rain on the California window"
+      }
+    },
+    "theme_activities": {}
+  }
+}

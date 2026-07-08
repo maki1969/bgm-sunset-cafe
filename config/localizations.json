@@ -1,0 +1,18 @@
+{
+  "supported_languages": ["en", "ja", "de"],
+  "default_language": "en",
+  "languages": {
+    "en": {
+      "title_template": "{scene_phrase}. {scene_emoji} {activities} jazz hop lofi beats",
+      "description_opening": "Retro cartoon jazz hop lofi music for the West Coast grind."
+    },
+    "ja": {
+      "title_template": "{scene_phrase}. {scene_emoji} {activities} ジャズホップLofi",
+      "description_opening": "レトロカートゥーン × ジャズホップLofi。作業用・勉強用BGM。"
+    },
+    "de": {
+      "title_template": "{scene_phrase}. {scene_emoji} {activities} Jazz Hop Lofi Beats",
+      "description_opening": "Retro-Cartoon Jazz Hop Lofi Musik für entspannte Arbeit und Studium."
+    }
+  }
+}

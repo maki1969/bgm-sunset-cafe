@@ -1,0 +1,28 @@
+title: "rain on the pier window"
+theme: "rainy-window"
+mode: instrumental
+
+patterns:
+  - name_jp: 雨の桟橋カフェ
+    name_en: Pier Cafe in the Rain
+    tempo: slow
+    scenes:
+      - fat raindrops tracing slow lines down a salt-fogged window, a hot latte warming both hands, the pier planks dark and empty beyond the glass, distant foghorn low in the grey bay, no thunder, no wind, no ambient noise
+
+  - name_jp: 水滴越しの海
+    name_en: Ocean Through the Drops
+    tempo: gentle
+    scenes:
+      - grey Pacific swells visible between rivulets on the window glass, an open book losing its place, a ceramic mug steaming on the sill, rain steady and soft, no thunder, no wind gusts, no rain sound effects
+
+  - name_jp: カリフォルニアの冬雨
+    name_en: California Winter Quiet
+    tempo: slow
+    scenes:
+      - a rare rainy afternoon in Los Angeles, palm fronds bowing under steady rain, a neighborhood cafe nearly empty, someone's umbrella dripping by the door, no white noise, no ambient noise, no thunder
+
+  - name_jp: 雨が上がる前に
+    name_en: Before the Rain Breaks
+    tempo: moderate
+    scenes:
+      - a break in the clouds letting silver light onto wet rooftops, the last drops ticking against glass, a half-finished crossword puzzle on the table, the smell of wet concrete and espresso, no rain sound effects, no white noise, no ambient noise

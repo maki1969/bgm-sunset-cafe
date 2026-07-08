@@ -1,0 +1,26 @@
+title: "Windows Down on the PCH"
+mode: instrumental
+patterns:
+  - name_jp: 出発前の午後
+    name_en: Before the Drive
+    scenes:
+      - long instrumental, extended mix, 4 minute track, keys dropping onto a wooden counter, a cold iced coffee sweating in afternoon light, the front door left open to a warm California breeze, no rain sound effects, no white noise, no ambient noise
+    tempo: gentle
+
+  - name_jp: PCHの解放感
+    name_en: Open Road
+    scenes:
+      - long instrumental, extended mix, 4 minute track, a vintage convertible moving along a coastal highway, palm trees passing in the warm haze, windows fully open, the ocean stretching flat and bright to the horizon, no rain sound effects, no white noise, no ambient noise
+    tempo: moderate
+
+  - name_jp: 黄金の夕陽
+    name_en: Golden Hour Peak
+    scenes:
+      - long instrumental, extended mix, 4 minute track, the sun low and orange over the Pacific, long shadows across a worn dashboard, a faded map folded on the passenger seat, warm light flooding the cab, no rain sound effects, no white noise, no ambient noise
+    tempo: gentle
+
+  - name_jp: 帰路の余韻
+    name_en: Driving Home
+    scenes:
+      - long instrumental, extended mix, 4 minute track, dusk settling over the highway, streetlights beginning to glow amber, the radio fading between stations, the smell of salt air through a half-open window, no rain sound effects, no white noise, no ambient noise
+    tempo: slow
