@@ -10,19 +10,23 @@ description: "Use when 本リポジトリの新規リリースを作成すると
 1. **prepare**: `main` の `[Unreleased]` を吸い上げて `release/vX.Y.Z` ブランチを切り、`pyproject.toml::version` を bump し、`CHANGELOG.md` を昇格し、リリース PR を作成する
 2. **publish**: マージ済みリリース PR を tag push + GitHub Release 化し、リリースブランチを削除する
 
-**前提**:
-- バージョン管理は `pyproject.toml::version` を **唯一のソース** とする（`src/youtube_automation/__init__.py` は `importlib.metadata` 経由で自動追従）
-- 配布は git+https + tag pin（PyPI 公開しない）
-- `[Unreleased]` セクションに各 PR 時点で内容を書き溜めている運用が前提（書かれていない場合は prepare を中止）
-
 **責務分離**:
 - 本スキル = リリース実施（prepare + publish）
 - 下流追従 = 各チャンネルリポジトリで `/automation-update` スキル（本リポジトリで配布）が CHANGELOG.md / GitHub Release 本文を読み取って実施
-- グローバル `/release`（`~/.claude/skills/release/`）= Node.js / npm リポジトリ向けで本リポジトリでは使わない
+- グローバル `/release` スキルは廃止済みで存在しない。本リポジトリのリリースは常に本スキルを使う
+
+## 前提
+
+以下を確認し、満たさなければ案内して停止する:
+
+- 実行場所が youtube-automation リポジトリ本体（`pyproject.toml::[project].name` が `youtube-channels-automation`）であること。下流チャンネルリポジトリでの追従は `/automation-update` を使う
+- `gh` CLI がインストール済みで認証済み（`gh auth status` が green）であること。未認証なら `gh auth login` を依頼して停止する
+- prepare の場合、`CHANGELOG.md` の `[Unreleased]` セクションに内容が書き溜められていること。空の場合は prepare を中止する（各 PR 時点で書き溜める運用が前提）
+- バージョン管理は `pyproject.toml::version` を **唯一のソース** とする（`src/youtube_automation/__init__.py` は `importlib.metadata` 経由で自動追従）。配布は git+https + tag pin（PyPI 公開しない）
 
 ## Instructions
 
-**実行場所**: youtube-automation リポジトリのルート（`/Users/mba/02-yt/automation`）
+**実行場所**: youtube-automation リポジトリのルート（`/Users/mba/02-yt/00-automation`）
 
 ### Phase 0: 状態判定
 
@@ -40,7 +44,7 @@ open_release_branch=$(git ls-remote --heads origin "release/v*" | head -1)
 
 | 状態 | 条件 | フェーズ |
 |---|---|---|
-| **prepare** | `open_release_branch` 無し かつ `main_sha != tag_sha` | Phase 1 へ |
+| **prepare** | `open_release_branch` 無し かつ `main_sha != tag_sha` かつ publish 条件に該当しない（`main` HEAD が bump コミットでない） | Phase 1 へ |
 | **publish** | リモートに `release/v<X.Y.Z>` ブランチ無し かつ `main` に bump コミットが含まれる かつ tag 未作成 | Phase 2 へ |
 | **publish (alt)** | リモートに `release/v<X.Y.Z>` ブランチ有り かつ PR が merged 済み | Phase 2 へ（マージ済みブランチが削除前のケース） |
 | **no-op** | `main_sha == tag_sha`（既にリリース済み） | 終了 |
@@ -124,7 +128,7 @@ git add pyproject.toml uv.lock CHANGELOG.md
 git commit -m "chore(release): v${VER} リリース PR"
 ```
 
-commit メッセージは `commit-convention` スキルの規約に準拠（`chore(release):` プレフィックス + 日本語）。`uv.lock` を必ず同 commit に含めること（1-5 のドリフト再発防止策）。
+commit メッセージは日本語 Conventional Commits 規約（CLAUDE.md「開発ワークフロー」参照）に準拠（`chore(release):` プレフィックス + 日本語）。`uv.lock` を必ず同 commit に含めること（1-5 のドリフト再発防止策）。
 
 #### 1-7. push + PR 作成
 
@@ -132,7 +136,7 @@ commit メッセージは `commit-convention` スキルの規約に準拠（`cho
 git push -u origin "release/v${VER}"
 ```
 
-PR 作成は `gh pr create` を直接呼ぶ（`/pr` スキルは self-review を回すため、リリース PR では不要）:
+PR 作成は `gh pr create` を直接呼ぶ（リリース PR は機械的な昇格 diff のため self-review 付きの通常 PR フローは不要）。以下は quoted heredoc（`<<'EOF'`）のため本文中の `${VER}` / `$(date +%Y-%m-%d)` はシェル展開されない。実行前に本文のプレースホルダを実値へ置換すること:
 
 ```bash
 gh pr create --base main --title "chore(release): v${VER}" --body "$(cat <<'EOF'
@@ -248,7 +252,7 @@ PR マージ時に GitHub 側で自動削除されているケースもあるた
 
 - このスキル自体の編集は **takt 経由 NG**（CLAUDE.md 規約: skill 編集は通常の Claude Code 対話セッションで）
 - `src/youtube_automation/__init__.py` は **直接編集禁止**（`importlib.metadata` 経由の動的読み込みのため、版数は `pyproject.toml` を bump するだけで追従する）
-- リリース PR の commit メッセージは `chore(release): v<VER> リリース PR` 固定（`commit-convention` 規約準拠 + 検索容易性）
+- リリース PR の commit メッセージは `chore(release): v<VER> リリース PR` 固定（日本語 Conventional Commits 準拠 + 検索容易性）
 - `release/v<VER>` ブランチ命名は固定（state detection と publish クリーンアップが依存）
 - prepare 1-4 で `Migration` セクション欠落を warning する（下流の `/automation-update` が `所要時間` / `local fix 衝突注意` を抽出する契約上の入力源）
 - prepare 1-5 で **必ず** `uv lock` を実行し、`uv.lock` の version を `pyproject.toml::version` と同期させる（#515 再発防止）。bump コミットに `uv.lock` を含めず main にマージするのは禁止
@@ -262,6 +266,4 @@ PR マージ時に GitHub 側で自動削除されているケースもあるた
 - `references/changelog-promotion.md` — CHANGELOG.md 昇格手順
 - `docs/changelog-contract.md` — CHANGELOG.md / Release 本文の Migration セクションフォーマット契約（下流 `/automation-update` との接合点）
 - `/automation-update`（下流チャンネルリポジトリ）— publish 後の追従スキル
-- `/release` — グローバル Node.js 向け（本リポジトリでは使わない、参考のみ）
-- `commit-convention` — commit メッセージ規約
-- `/pr` — 通常 PR 作成（リリース PR では使わず、`gh pr create` 直接呼び）
+- CLAUDE.md「開発ワークフロー」— commit メッセージ規約（日本語 Conventional Commits）

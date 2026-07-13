@@ -16,6 +16,10 @@ description: "Use when 動画本体の中身（フック構造・シーン・BGM
 
 既存スキルが扱えていなかった「動画の中身」というドメインを埋め、`/benchmark`・`/analytics-analyze`・`/alignment-check`・`/thumbnail-compare`・`/viewer-voice` の精度を底上げする。
 
+## 完了条件
+
+Step 1 のスクリプトが exit 0 で終了して `data/video_analysis/<slug>/<video_id>.json` と `reports/video_analysis/<slug>.md` が生成され、Step 3 のレポート検証で検出された品質問題（なければ「問題なし」）をユーザーに報告した時点で完了。
+
 ## 設定読み込みゲート
 
 前提確認や Step 1 に入る前に、以下を必ず Read（Codex では同等のファイル閲覧）で開く。SKILL.md の説明や記憶から設定値を推測しない。
@@ -110,14 +114,12 @@ skill-config (`.claude/skills/video-analyze/config.default.yaml`):
 
 **注意**: これらのデータは動画冒頭のクリップ窓（既定 900 秒 = 15 分）のみの分析結果。
 `bgm_arc.outro` は「動画全体のアウトロ」ではなく「窓内終盤」を指すため、下流での平均計算や
-フェーズ設計に使う際は「冒頭 N 分のデータ」である前提で扱うこと。
+起伏配置の設計に使う際は「冒頭 N 分のデータ」である前提で扱うこと。
 
-- `/channel-direction` — Step 1 の分析サマリーで `bgm_arc` 平均（intro / peak / outro 秒）を提示し、
+- `/channel-new`（方向性検討モード） — Step D1 の分析サマリーで `bgm_arc` 平均（intro / peak / outro 秒）を提示し、
   Step 2 の議論ポイント「6. 競合の BGM 構造」と Step 3 決定事項「BGM 構造方針」の根拠データとして使う
 - `/suno` — Instructions 冒頭で `bgm_arc` 平均を読み込み、4 パターンの起伏配置の初期値とする。
   `scene_timeline[].summary` は情景フレーズ設計ルール 5 の素材として利用（コピペ禁止、世界観翻訳）
-- `/lyria` — Step 2「ベンチマーク BGM 構造の参照」で `bgm_arc` 平均を読み込み、`composition.json`
-  のフェーズ境界・各 `phase.at_min` の初期値として活用
 
 ## 関連ファイル
 

@@ -11,19 +11,31 @@ description: "Use when ツール導入と GCP / OAuth の API 設定をセット
 
 利用者は GCP / OAuth に不慣れな前提。AI ができる作業は AI が直接 Bash で実行し、AI にできない 3 ステップ (後述) だけ利用者に依頼する。
 
+## 前提
+
+本スキルはセットアップの起点であり、前工程スキルの成果物を要求しない。確認するのは以下のみ:
+
+- 実行場所がチャンネル用ディレクトリであること（空フォルダ可。automation CLI の導入から「起動時のチェック」の手順で行う）
+- `uv` が利用可能であること。無ければ最初の step（bootstrap カテゴリの `uv` check）でインストールを案内する
+- 利用者が Google アカウントを持ち、GCP プロジェクト作成・OAuth 同意画面設定・`gcloud auth login` を自分のブラウザ / ターミナルで実行できること（AI が代行できない `[HUMAN STEP]` として依頼する）
+
+`config/channel/*.json` の存在は前提にしない（channel カテゴリの check が fail でも `/channel-new` を案内するだけで setup 自体は完了できる）。
+
 ### カテゴリ別チェック構成
 
 `yt-doctor` は診断を 5 カテゴリで段階表示する:
 
 | カテゴリ | 内容 |
 |---------|------|
-| `bootstrap` | ffmpeg / ffprobe / uv / pyproject.toml / automation パッケージ / `yt-skills sync`（6 check） |
+| `bootstrap` | ffmpeg / ffprobe / uv / pyproject.toml / automation パッケージ / `yt-skills sync` / 番号付き重複ファイル検知（7 check） |
 | `api` | gcloud CLI・GCP プロジェクト・Billing・APIs・ADC・IAM・.env・OAuth 認証（11 check） |
-| `channel` | config/channel/ のロード可能性（1 check）。fail 時は `/channel-new`（新規開設 / 既存チャンネル取り込みモード）を案内するだけ |
-| `data` | `/wf-new` の入力モード判定データ（analytics_report / benchmark_data / ttp_wf_new_readiness）。minimal mode / benchmark fallback mode は setup のブロッカーにしない。analytics report は最新 `data/analytics_data_*.json` との相対比較に加え、`collection-ideate` の解決済み `freshness_days` を超えた絶対鮮度 stale も検出する。承認済み TTP がある場合だけ `/channel-new`（再生成モード） benchmark 反映完了を確認する |
+| `channel` | config/channel/ のロード可能性・playlists.json の妥当性・playlist 作成 dry-run（3 check: `channel_config` / `playlist_config` / `playlist_create_dry_run`）。fail 時は `/channel-new`（新規開設 / 既存チャンネル取り込み / 再生成モード）を案内するだけ |
+| `data` | `/wf-new` の入力モード判定データ + 初期セットアップ事前検査（analytics_report / benchmark_data / ttp_wf_new_readiness / initial_setup_readiness）。minimal mode / benchmark fallback mode は setup のブロッカーにしない。analytics report は最新 `data/analytics_data_*.json` との相対比較に加え、`collection-ideate` の解決済み `freshness_days` を超えた絶対鮮度 stale も検出する。承認済み TTP がある場合だけ `/channel-new`（再生成モード） benchmark 反映完了を確認する |
 | `upload` | upload 必須 scope 充足・channel_id 設定済み（1 check） |
 
-setup の完了条件は、ツール、API 認証、アップロード前提が揃った状態。`data` カテゴリは `/wf-new` の入力モード確認用で、stale analytics report 以外は新規チャンネル初回制作を止めない。新規チャンネル作成は次に `/channel-new` を実行する。
+### 完了条件
+
+`uv run yt-doctor --json` の `summary.next_check_id` が `null`（全 check 緑）になり、ツール、API 認証、アップロード前提が揃った状態が完了（報告文面は「完了時」セクションを参照）。`data` カテゴリは `/wf-new` の入力モード確認用で、stale analytics report 以外は新規チャンネル初回制作を止めない。新規チャンネル作成は次に `/channel-new` を実行する。
 
 ## 起動時のチェック
 
@@ -99,6 +111,8 @@ AI が以下を直接実行:
 uv add git+https://github.com/daiki-beppu/youtube-automation.git
 ```
 
+> この `uv add`（および「起動時のチェック」手順 3 の同コマンド）は automation パッケージ導入 **前** に実行するため、リポジトリ参照をパッケージの `UPSTREAM_REPO` 定数から導出できずリテラル固定である。fork 運用者は owner を自 fork に読み替える（upstream `.claude/CLAUDE.template.md` の「fork 運用者向け」節を参照）。パッケージ導入後の `yt-doctor` の `next_action.cmd` は導入済みパッケージの定数から組み立てられる。
+
 #### `skills_synced` — スキル未展開
 
 `yt-doctor` の `next_action` に従う。
@@ -122,6 +136,10 @@ uv run yt-skills sync --asset skills --force --prune --yes
 ```
 
 `.agents/skills` が `.claude/skills` を指す symlink になっていない warning の場合は、`next_action.instructions` の内容を手動手順として案内する。実行または手動作業の完了後は、必ず `uv run yt-doctor --json` を再実行して `skills_synced` の状態を確認する。
+
+#### `numbered_duplicates` — 番号付き重複ファイル検出
+
+iCloud Drive 等のクラウド同期コンフリクトで `.venv/bin/` や `.claude/skills/` に `<名前> 2` 形式の重複ファイルが生成されたケース。`yt-doctor` の `next_action.instructions` に従って重複ファイルを削除する（`.venv` 側は `rm -rf .venv && uv sync`、skills 側は `uv run yt-skills sync --asset skills --force` で復元できる）。
 
 ### api カテゴリ
 
@@ -296,6 +314,14 @@ uv run yt-channel-status
 
 AI は config をここで生成しない。`yt-setup-dirs` で setup 用ディレクトリが作成済みでも `config/channel/*.json` は未生成で正常な中間状態として扱う。`yt-doctor` の `message` に含まれるエラー詳細をそのまま利用者に示し、どちらのルートかを確認してから案内する。
 
+#### `playlist_config` — `config/channel/playlists.json` の妥当性
+
+`config/channel/playlists.json` が未存在（warn）または JSON 不正 / `playlists` 定義不備（fail）の状態。`/channel-new`（再生成モード）で `playlists.json` を作成・修正するよう案内するだけで、setup 側では生成しない。config 未生成の新規チャンネルでは `/channel-new` 完了までの正常な中間状態として扱う。
+
+#### `playlist_create_dry_run` — playlist 作成 dry-run
+
+`PlaylistManager.create_all_playlists(dry_run=True)` の事前検査。`playlist_id` 未設定エントリの `title` 欠落や設定ロード失敗を検出する。`yt-doctor` の `next_action.instructions` に従い、`uv run yt-playlist-manager --init --dry-run` の結果と `playlists.json` を確認して修正を案内する。
+
 ### data カテゴリ
 
 #### `analytics_report` — `/wf-new` 入力モード状態
@@ -328,6 +354,10 @@ minimal mode / benchmark fallback mode は新規チャンネル初回制作を�
 - 完了後に `uv run yt-doctor --json` を再実行し、`ttp_wf_new_readiness` が ok になることを確認する
 
 `benchmark.channels` 未設定の場合は minimal mode として扱われるため、setup の完了を止めない。
+
+#### `initial_setup_readiness` — 初期セットアップ事前検査
+
+`config/skills/thumbnail.yaml` / `config/skills/suno.yaml` の空欄・不備（reference_images / composition_rules の未設定、`genre_line` の文字数超過など）と、planning 中コレクションの `descriptions.md` parse 失敗を warn として一括検出する。`yt-doctor` の `next_action` に従い、skill config の転記は `/channel-new`（再生成モード）、descriptions.md の再生成は `/video-description` を案内する。config 未転記の新規チャンネルでは `/channel-new` 完了までの正常な中間状態として扱う。
 
 ### upload カテゴリ
 

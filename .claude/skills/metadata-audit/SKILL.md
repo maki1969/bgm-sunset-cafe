@@ -9,6 +9,29 @@ description: "Use when ローカル descriptions.md と YouTube メタデータ�
 
 **修正は範囲外**。差分検出後の更新は `/video-description` で descriptions.md を再生成し、必要に応じて `yt-bulk-update-desc` 経由で push する。
 
+## 完了条件
+
+- `uv run yt-metadata-audit`（または `--local` / `--remote`）が完走し、監査結果が表示されている
+- 検出された issue それぞれに、Step 2 の対応表に基づく次アクションを案内している（issue 0 件ならその旨を報告して終了）
+- 本スキル内では修正を行っていない（読み取り専用。修正は `/video-description` へ委譲）
+
+## 設定読み込みゲート
+
+Quick Reference や Step 1 に入る前に、以下を必ず Read（Codex では同等のファイル閲覧）で開く。SKILL.md の説明や記憶から設定値を推測しない。
+
+1. `.claude/skills/metadata-audit/config.default.yaml`
+2. `config/skills/metadata-audit.yaml`（存在する場合）
+
+読み込み後は `youtube_automation.utils.skill_config.load_skill_config("metadata-audit")` と同じ deep-merge 前提で、チャンネル上書きを優先して扱う。存在しない override は未設定として扱い、勝手に作成しない。REMOTE チェックのチャプター上限は `chapters.remote_max` を参照する（実装 `metadata_audit.py` も同じ経路で読む）。
+
+## 前提
+
+以下を確認し、満たさなければ前工程を案内して停止する:
+
+- `config/channel/` が存在すること（`load_config()` でロード可能）。存在しない場合は `/channel-new`（既存チャンネルは取り込みモード）を案内して停止する
+- `collections/live/` 配下に監査対象のコレクション（`20-documentation/descriptions.md` + `workflow-state.json`）が 1 件以上存在すること。存在しない場合は監査対象なしとして終了し、先に `/video-upload` での公開を案内する
+- remote 監査（既定および `--remote`）は `auth/token.json` の OAuth 認証が必要。未認証なら `/setup` を案内するか、API 不要の `--local` に切り替える
+
 ## When to Use
 
 - 一括アップロード後に YouTube 側にメタデータが正しく反映されたか確認したいとき
@@ -34,7 +57,7 @@ description: "Use when ローカル descriptions.md と YouTube メタデータ�
 **LOCAL チェック**:
 - `descriptions.md` の `タイトル案` / `Complete Collection 概要欄` セクション欠落
 - タイトル 100 文字超過
-- タイムスタンプ数 < 3 もしくは > 12（後者は variation expansion regression 検出）
+- タイムスタンプ数 > `config/channel/audio.json::chapter_max`（チャンネル config が単一ソース、既定 100。variation expansion regression 検出）
 - chapter 名のローマ数字（pattern I / II / III ... = variation expansion）
 - `workflow-state.json` の存在・JSON 破損
 - 多言語チャンネル（`supported_languages` が 2 言語以上）の `scene_phrases` 言語抜け
@@ -45,7 +68,7 @@ description: "Use when ローカル descriptions.md と YouTube メタデータ�
 - video_id が YouTube 上に存在するか
 - YouTube 側 title 100 文字超過
 - `🎧  🌧` のように scene_phrase が脱落して空白だけ残った title
-- description のタイムスタンプ数 > 12
+- description のタイムスタンプ数 > skill-config `chapters.remote_max`（既定 12。`.claude/skills/metadata-audit/config.default.yaml` を `config/skills/metadata-audit.yaml` で上書き可能。実装は `load_skill_config("metadata-audit")` 経由で読む）
 - ja localized title に日本語文字が含まれていない
 - zh コードが `['zh-CN', 'zh-TW']` 以外の組合せ（旧 `zh-Hans` / `zh-Hant` 残骸検出）
 
@@ -74,6 +97,7 @@ GitHub Actions や cron で常時監視する場合は `--strict` を付ける�
 
 ## Cross References
 
+- `/video-upload` — 前工程。YouTube へのアップロード + live 移行（本スキルはその後の反映確認に使う）
 - `/video-description` — descriptions.md の生成・更新（修正の入口）
 - `yt-bulk-update-synthetic-media` — 公開済み動画の `status.containsSyntheticMedia` が `false` のまま残っている場合に `True` へ一括是正する（#606、#603 是正前のアップロード分の遡及）
 - `pyproject.toml` の `yt-metadata-audit` entry point

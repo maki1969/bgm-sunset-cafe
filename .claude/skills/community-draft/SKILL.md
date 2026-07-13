@@ -10,6 +10,10 @@ YouTube Data API v3 は Community 投稿に未対応のため、生成した本�
 
 設定は `config/skills/community-draft.yaml`（任意。未指定なら同梱 `config.default.yaml`）と `config/channel/community-draft.json`（チャンネル固有のテンプレ上書き）を併用する。
 
+## 完了条件
+
+生成した本文を出力先（コレクション紐づき type は `<collection_dir>/30-promo/community-post-draft.md`、`weekly-feedback` は `branding/community-templates/<type>.md`）に保存し、`pbcopy` でクリップボードへ送って Studio を開く案内を提示した時点で完了（Linux では draft 保存のみで完了）。YouTube への投稿自体は Studio から人手で行い、本スキルの完了条件に含めない。
+
 ## 設定読み込みゲート
 
 前提確認やテンプレート生成に入る前に、以下を必ず Read（Codex では同等のファイル閲覧）で開く。SKILL.md の説明や記憶から設定値を推測しない。
@@ -86,7 +90,7 @@ branding/community-templates/<type>.md              # コレクション非紐�
 ## `behind-the-scenes` の構造（#509 で upstream 化）
 
 公開当日 or 翌日に投稿する、制作裏側を **一人称 4 文** で共有する短文投稿。
-`config.default.yaml::templates.behind_the_scenes` の構造順:
+`config.default.yaml::community_draft.templates.behind_the_scenes` の構造順:
 
 1. **scene_hook** — 1 文目: 制作中に見えていた / 聞こえていた具体的情景を 1 つ提示
    - 例: `窓に当たる雨の音をずっと録ってました。`
@@ -96,12 +100,12 @@ branding/community-templates/<type>.md              # コレクション非紐�
    - 変数: `{personal_mood}`
 3. **signature_element** — 3 文目: コレクション固有の small object / 音 / 飲み物に触れる
    - 例: `カップは {drink_signature}、奥で揺れる {animal_object} が今回の主役。`
-   - 変数: `{drink_signature}` / `{animal_object}` (channel-config の `objects.swappable` から解決)
+   - 変数: `{drink_signature}` / `{animal_object}` (コレクション `workflow-state.json::planning.signature_objects`、不足時は `config/channel/community-draft.json::shared_variables` から解決)
 4. **listening_invitation** — 4 文目: 「こう聴いてほしい」の柔らかい誘導 + Music style 言及
    - 例: `{music_style} の質感を、夜だけのプレイリストに入れてもらえたら。`
-   - 変数: `{music_style}` (content.json::genre.label 由来)
+   - 変数: `{music_style}` (content.json::genre 由来)
 
-末尾に通知 CTA (`🔔 + 😘`) と感謝 (`🤍`) を付与し、署名は `signature_template` に従う。
+末尾に通知 CTA (`🔔 + 😘`) と感謝 (`🤍`) を付与し、署名は `append_footer.signature` の設定に従う。
 **フォーマットルール**:
 
 - 4 文は段落区切り (1 行空け) 推奨
@@ -123,7 +127,7 @@ resolver は **コレクション `workflow-state.json` + channel-config** か�
 ## `next-teaser` の構造（#509 で upstream 化）
 
 次コレクションを「公開時期は曖昧に保ったまま」匂わせる短文投稿。
-`config.default.yaml::templates.next_teaser` の構造順:
+`config.default.yaml::community_draft.templates.next_teaser` の構造順:
 
 1. **continuity_bridge** — 1 文: 直近公開コレクションへの感謝 or 余韻
 2. **next_hook** — 1 文: 次コレクションの `scene_phrase` を **匂わせる** 程度に提示
@@ -137,7 +141,7 @@ resolver は **コレクション `workflow-state.json` + channel-config** か�
 1. `collections/planning/` 配下から `workflow-state.json::planning.publish_target_at` を持つものを列挙
 2. 未確定 (`publish_target_at == null`) は除外
 3. 最も近い未来日 (`publish_target_at` が今より後で最小) のコレクションを採用
-4. 候補ゼロのときは `content.json::genre.label` から汎用 hook を生成 (`Next is brewing —`)
+4. 候補ゼロのときは `content.json::genre` から汎用 hook を生成 (`Next is brewing —`)
 
 採用後、そのコレクションの `planning.scene_phrase` を `next_hook` の主軸に据える。
 **Publishing 確定前** (`workflow-state.json::publish.scheduled_at` が未設定) は
@@ -145,7 +149,7 @@ resolver は **コレクション `workflow-state.json` + channel-config** か�
 
 ## `day-of-reminder` の構造
 
-公開数時間前に投稿するリマインダー。`config.default.yaml::templates.day_of_reminder.structure` の順:
+公開数時間前に投稿するリマインダー。`config.default.yaml::community_draft.templates.day_of_reminder.structure` の順:
 
 1. **headline** — 装飾フォント or プレーン文字で「今日公開 + 24h 時刻」を告知
    - 例（装飾）: `📢 𝐍𝐞𝐰 𝐝𝐫𝐨𝐩 𝐭𝐨𝐝𝐚𝐲 — 𝟏𝟖:𝟎𝟎 𝐄𝐃𝐓 / 𝟎𝟕:𝟎𝟎 𝐉𝐒𝐓`
@@ -161,7 +165,7 @@ resolver は **コレクション `workflow-state.json` + channel-config** か�
 
 ## `weekly-feedback` の構造
 
-毎週日曜に投稿する 4 択ポール。`config.default.yaml::templates.weekly_feedback`:
+毎週日曜に投稿する 4 択ポール。`config.default.yaml::community_draft.templates.weekly_feedback`:
 
 - `theme_axis_pool`: チャンネルの主要 theme 軸を N 個定義（rjn は 5 軸、汎用では `[]` 空配列スタート）
 - `rotation_rule.present_count`: 毎週提示する選択肢数（`auto` = `axis_count - 1`）
@@ -183,7 +187,7 @@ resolver は **コレクション `workflow-state.json` + channel-config** か�
 
 ## 実行フロー（概要）
 
-1. `--type` を判定（未指定なら interactive にユーザーに尋ねる）
+1. `--type` を判定（未指定なら AskUserQuestion で `--type` 表の選択肢から選んでもらう。AskUserQuestion 非対応環境では同内容をテキストで提示し回答を待つ）
 2. `load_skill_config("community-draft")` 相当の順序で `.claude/skills/community-draft/config.default.yaml` と任意の `config/skills/community-draft.yaml` を deep-merge し、該当 type の skill-config ブロックを基準にする
    - その後、既存手順どおり `config/channel/community-draft.json` を読み、チャンネル固有のテンプレ上書き・`shared_variables`・軸定義を適用する
    - merge 優先順は `config.default.yaml` < `config/skills/community-draft.yaml` < `config/channel/community-draft.json`

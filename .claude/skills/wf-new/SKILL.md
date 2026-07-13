@@ -6,11 +6,27 @@ description: "Use when 新規コレクション制作を立ち上げるとき（
 ## Overview
 
 新コレクション開始オーケストレーター。子スキルを順番に呼び、通常は企画選択 + サムネイル承認の2箇所で一時停止する。
-Suno チャンネルではプロンプト生成後、`suno-helper` 用の `bunx tayk collection-serve` 起動と疎通確認まで行い、Chrome 拡張でのブラウザ実行だけを user に引き継ぐ。
+Suno チャンネルではプロンプト生成後、`suno-helper` 用の `uv run yt-collection-serve` 起動と疎通確認まで行い、続きは `/suno-helper` が browser use で Suno タブ上の拡張 overlay を操作できる状態にする。
 minimal mode では企画候補生成前にテーマ / ジャンル / 雰囲気の直接入力確認が追加される。
 アナリティクス未収集の新チャンネルでも、ベンチマークまたはユーザー直接入力で初回企画を開始する。
 
 > **このセッションで初めて `/wf-*` を呼ぶ場合は、先に [`docs/workflow-cheatsheet.md`](../../../docs/workflow-cheatsheet.md) の判定フローを 1 回だけユーザーに提示すること**（CLAUDE.md §6 参照）。
+
+## 前提
+
+以下を確認し、満たさなければ前工程を案内して停止する（機械的な停止条件は直下の Hard Gates が正）:
+
+- `config/channel/` が存在し `load_config()` でロード可能であること。存在しない場合は `/channel-new`、ロード失敗の場合は `/channel-new`（既存チャンネル取り込みモード）を案内して停止する
+- `/setup` が完了していること（ffmpeg / uv / automation パッケージ / OAuth）。未完なら `/setup` を案内して停止する
+- Suno チャンネルで `/suno` を呼ぶ場合は、`config/skills/suno.yaml::genre_line` または `data/video_analysis/<slug>/*.json` が必要（詳細は Hard Gates 3）
+
+## Hard Gates
+
+`/wf-new` は以下の前提を最初に確認し、1 つでも満たさなければ停止する。満たすまで後続 Step へ進まない。
+
+1. **channel config gate**: `config/channel/` が存在し、`load_config()` でロードできること。存在しない場合は `/channel-new`、ロード失敗の場合は `/channel-new`（既存チャンネル取り込みモード）を案内して停止する。この状態では `/collection-ideate`、`/thumbnail`、`/suno`、`/lyria` を呼ばない。
+2. **前提未達時の state 変更禁止**: channel config gate で停止した場合、`uv run yt-init-collection` を実行しない。`collections/planning/`、`workflow-state.json`、`assets.*` を新規作成・更新しない。
+3. **Suno readiness gate**: Suno チャンネルで `/suno` を呼ぶ直前に、`config/skills/suno.yaml::genre_line` または `data/video_analysis/<slug>/*.json` が存在することを確認する。不足している場合は `/suno` を呼ばず、`uv run yt-video-analyze --source benchmark --channel <slug> --top 5` を案内して停止する。AI が `genre_line` を手書き補完して続行すること、`assets.music_prompts = true` に更新することは禁止。
 
 ## When to Use
 
@@ -23,19 +39,11 @@ minimal mode では企画候補生成前にテーマ / ジャンル / 雰囲気�
 
 `/wf-new` は `workflow-state.json` を **新規作成し自動更新する**。ユーザーが手で編集してはいけない（[扱い基準](../../../docs/workflow-cheatsheet.md#workflow-statejson-の扱い)）。
 
-## 前提
-
-`config/channel/` が存在すること（`load_config()` でロード可能）。
-
-存在しない場合、ユーザーに確認:
-- **新規チャンネル** → `/channel-new` を案内
-- **既存チャンネル**（YouTube で既に運営中）→ `/channel-new`（既存チャンネル取り込みモード）を案内
-
 ## Instructions
 
 `/wf-new` は「順番にスキルを呼ぶ」ための薄いオーケストレーターである。各工程の詳細ロジックは子スキルへ寄せ、ここでは呼び出し順、停止点、成果物確認、`workflow-state.json` 更新だけを持つ。
 
-データ収集は `/analytics-collect`（`bunx tayk analytics` のラッパー）が担当するため、workflow からは呼び出さない。必要に応じてユーザー側で cron / launchd に登録する運用。テーマは企画の結果で決定されるため、最初に手入力しない。
+データ収集は `/analytics-collect`（`uv run yt-analytics` のラッパー）が担当するため、workflow からは呼び出さない。必要に応じてユーザー側で cron / launchd に登録する運用。テーマは企画の結果で決定されるため、最初に手入力しない。
 
 ### 呼び出しルール
 
@@ -50,15 +58,15 @@ minimal mode では企画候補生成前にテーマ / ジャンル / 雰囲気�
 | 順番 | 呼び出し先 | `/wf-new` の責務 | 主な成果物 |
 |---|---|---|---|
 | 1 | `/collection-ideate` | 入力モード判定を渡し、候補表示後に企画選択で停止 | 選択企画、プレビュー画像 |
-| 2 | `bunx tayk init-collection` | 選択企画から collection dir と初期 state を作る | `workflow-state.json` |
-| 3 | `bunx tayk populate-scene-phrases` | 多言語チャンネルの scene phrases を初期化 | `scene_phrases` |
+| 2 | `uv run yt-init-collection` | 選択企画から collection dir と初期 state を作る | `workflow-state.json` |
+| 3 | `uv run yt-populate-scene-phrases` | 多言語チャンネルの scene phrases を初期化 | `scene_phrases` |
 | 4 | `/thumbnail` | テキスト付き `thumbnail.jpg` とテキストなし `main.png/jpg` を別成果物として確定する | `10-assets/thumbnail.jpg`, `10-assets/main.png` |
 | 5 | `/suno` または `/lyria` | 音楽エンジンに応じてプロンプト生成 skill を呼ぶ | `suno-prompts.json` または Lyria 設計 |
 | 6 | user 承認 | サムネイル承認で停止し、承認後に進める | `assets.thumbnail = true` |
 | 7 | `/loop-video` または静止背景運用 | `loop-video.enabled=true` なら承認済み textless `main.png/jpg` から loop video を生成。`enabled=false` なら Veo を呼ばず textless `main.png/jpg` を静止背景として使う | `10-assets/loop.mp4` または textless `10-assets/main.png/jpg` |
-| 8 | `bunx tayk collection-serve`（Suno のみ） | suno-helper 用 server 起動と疎通確認まで行う | `http://localhost:<PORT>` |
+| 8 | `uv run yt-collection-serve`（Suno のみ） | suno-helper 用 server 起動と疎通確認まで行う | `http://localhost:<PORT>` |
 
-`/suno-helper` の Chrome 操作と `/wf-next` は自動実行しない。`/wf-new` は Suno 用 server 起動までで user に引き継ぐ。
+`/suno-helper` の Chrome 操作と `/wf-next` は `/wf-new` 内では実行しない。`/wf-new` は Suno 用 server 起動までを担い、次工程として `/suno-helper` の browser use 主導フローを案内する。
 
 ### Phase 1: 企画（自動実行 + 入力モードに応じた一時停止）
 
@@ -99,7 +107,7 @@ Step 1（企画）を自動実行中...
 `/collection-ideate` の選択結果を入力にして、コレクションディレクトリと workflow-state.json を自動生成する:
 
 ```bash
-bunx tayk init-collection "<Collection Name>" "<theme-slug>" --track-count <N> --selected-plan <A-E> --music-engine <suno|lyria>
+uv run yt-init-collection "<Collection Name>" "<theme-slug>" --track-count <N> --selected-plan <A-E> --music-engine <suno|lyria>
 ```
 
 - `<Collection Name>`: 企画で決定したコレクション表示名
@@ -116,11 +124,11 @@ bunx tayk init-collection "<Collection Name>" "<theme-slug>" --track-count <N> -
 実行後、骨格が作り切れていることをプリフライトで検証する（fail-loud、#1494）:
 
 ```bash
-bunx tayk collection-preflight <collection-dir-name>
+uv run yt-collection-preflight <collection-dir-name>
 ```
 
-- `[NG]` が出たら `bunx tayk collection-preflight <collection-dir-name> --fix` で欠落を補完してから先へ進む
-- `bunx tayk init-collection` が「ディレクトリが既に存在します」で止まった場合も、**手動 mkdir で復旧しない**。`bunx tayk collection-preflight <collection-dir-name> --fix` で骨格を補完する（`workflow-state.json` が無ければ改めて `bunx tayk init-collection` の失敗原因を解消する）
+- `[NG]` が出たら `uv run yt-collection-preflight <collection-dir-name> --fix` で欠落を補完してから先へ進む
+- `uv run yt-init-collection` が「ディレクトリが既に存在します」で止まった場合も、**手動 mkdir で復旧しない**。`uv run yt-collection-preflight <collection-dir-name> --fix` で骨格を補完する（`workflow-state.json` が無ければ改めて `uv run yt-init-collection` の失敗原因を解消する）
 
 出力されたパスを後続ステップで使用する。フルスキーマは `references/schema.md` を参照。
 
@@ -131,11 +139,11 @@ bunx tayk collection-preflight <collection-dir-name>
 `config/localizations.json` の `supported_languages` が 2 言語以上の場合だけ、まず Agent ツールでサブエージェントを起動し、`en` 以外の `supported_languages` 全件に対する翻訳 JSON object だけを生成させる。CLI 内部から Gemini / Claude CLI を呼ばない。`config/channel/content.json` の `title.theme_scenes[<theme>]` が未定義の場合は、Agent が企画内容から英語 scene phrase も生成し、`--en` で明示指定する。
 
 ```bash
-bunx tayk populate-scene-phrases <collection-dir-name> \
+uv run yt-populate-scene-phrases <collection-dir-name> \
   --translations-file /tmp/scene-phrases.json
 
 # theme_scenes[<theme>] が未定義の場合
-bunx tayk populate-scene-phrases <collection-dir-name> \
+uv run yt-populate-scene-phrases <collection-dir-name> \
   --en "<Agent-generated English scene phrase>" \
   --translations-file /tmp/scene-phrases.json
 ```
@@ -150,11 +158,6 @@ bunx tayk populate-scene-phrases <collection-dir-name> \
 - `theme_scenes` 未定義 + `--en` 未指定 → エラー終了。`config/channel/content.json` の `title.theme_scenes` に該当 theme を追加するか、`--en` を渡して再実行
 - 多言語チャンネルで翻訳 JSON 未指定 / 言語欠落 → エラーに表示されるプロンプトで Agent に JSON を再生成させる（メタデータ生成前に `/wf-next` から再実行可能）
 
-#### 2b. ドキュメント保存
-
-Phase 1 の成果物を `20-documentation/` に保存:
-- 企画候補一覧と選択結果
-
 #### 2c. サムネイル確定 + 音楽素材生成
 
 このステップはサムネイル系 skill と音楽系 skill を順番に呼ぶ。音楽素材生成はサムネイルのローカル成果物が揃ってから実行する。
@@ -165,13 +168,13 @@ Phase 1 の成果物を `20-documentation/` に保存:
    - プレビューディレクトリの自セッション分を削除
 
 2. **サムネイル skill を順番に処理**:
-   - `single_step` モードまたは `image_generation.provider: codex` の場合でも `/thumbnail <theme>` を Skill ツールで実行する。`/thumbnail` 側で、ベンチマーク参照からテキスト付き `10-assets/thumbnail.jpg` を生成し、承認済み `thumbnail.jpg` からテキストなし `10-assets/main.png` または `main.jpg` を AI 再生成する
+   - `single_step` モードまたは `image_generation.provider: codex` の場合でも `/thumbnail <theme>` を Skill ツールで実行する。`/thumbnail` 側で、ベンチマーク参照からテキスト付き `10-assets/thumbnail.jpg` を先に生成・承認し、承認済み `thumbnail.jpg` からテキストなし `10-assets/main.png` または `main.jpg` を再生成する（#1611）
    - `two_phase` / `diff_from_reference` など、それ以外のモードでも `/thumbnail <theme>` を Skill ツールで実行し、同じく `thumbnail.jpg` と textless `main.png/jpg` を別成果物として確定する
    - `thumbnail.jpg` と `main.png/jpg` を同一画像で代用しない。`main.png` を `thumbnail.jpg` にコピーする旧運用は禁止
    - QA が NG の場合は `/collection-ideate` または `/thumbnail` の該当生成ステップへ戻し、`/wf-new` は停止する
 
 3. **音楽 skill を順番に処理**:
-   - Suno: `/suno <theme>` を Skill ツールで実行する。`/suno` 呼び出し前提条件チェック（`config/skills/suno.yaml::genre_line` または `data/video_analysis/<slug>/*.json`）を満たさない場合は `/suno` を起動せず、`bunx tayk video-analyze --source benchmark --channel <slug> --top 5` を案内して停止する。AI が `genre_line` を手書きで埋めて続行することは禁止
+   - Suno: `/suno <theme>` を Skill ツールで実行する。`/suno` 呼び出し前提条件チェック（`config/skills/suno.yaml::genre_line` または `data/video_analysis/<slug>/*.json`）を満たさない場合は `/suno` を起動せず、`uv run yt-video-analyze --source benchmark --channel <slug> --top 5` を案内して停止する。AI が `genre_line` を手書きで埋めて続行すること、`assets.music_prompts = true` に更新することは禁止
    - Lyria: `/lyria <theme>` を Skill ツールで実行する（この時点ではプロンプト設計まで。Lyria 3 API 呼び出しは `/wf-next`）
    - 成功したら `assets.music_prompts = true` に更新する
 
@@ -209,38 +212,38 @@ Phase 1 の成果物を `20-documentation/` に保存:
 
 #### 2f. Suno helper server 起動（Suno のみ）
 
-`/suno` が生成した `20-documentation/suno-prompts.json` を Chrome 拡張へ配信するため、`bunx tayk collection-serve` を **dir mode + 拡張 origin lock** で起動する。これは `/wf-new` の責務に含める。Suno UI での連続生成、playlist 追加、ZIP 一括 DL は引き続き `/suno-helper` の user 操作に委ねる。
+`/suno` が生成した `20-documentation/suno-prompts.json` を Chrome 拡張へ配信するため、`uv run yt-collection-serve` を **dir mode + 拡張 origin lock** で起動する。これは `/wf-new` の責務に含める。Suno UI での連続生成、playlist 追加、ZIP 一括 DL は `/suno-helper` の browser use 主導フローで実行する。
 
-1. **拡張 ID を確認**:
-   - 既知であればそれを使う
-   - 不明であれば user に `chrome://extensions` → suno-helper → 詳細 → ID を確認してもらい、`<EXTENSION_ID>` として受け取る
-   - ID が得られない場合はサーバー起動をスキップし、下記コマンドを完了ガイダンスに出して停止しない
+1. **拡張 ID 自動検出を前提にする**:
+   - 通常は `--allow-extension suno-helper` を使い、Chrome profile preferences から unpacked 拡張 ID を検出する
+   - 検出 0 件・複数 ID 競合・Preferences 読み取り不可・Preferences JSON parse failure で失敗した場合のみ、エラーに表示された候補を確認して `--allow-origin "chrome-extension://<EXTENSION_ID>"` を手動 fallback として完了ガイダンスに出す
+   - 自動検出も fallback 指示も出せない場合はサーバー起動をスキップし、後で `/suno-helper` の Step 1 から起動し直せることを完了ガイダンスに出して停止しない
 
 2. **port を決める**:
    - 既定は `7873`
-   - 既に `7873` が使われている場合、同じ `Origin: chrome-extension://<EXTENSION_ID>` で下記の疎通確認 3 点が通るなら既存サーバーを再利用する
+   - 既に `7873` が使われている場合、既存サーバーの出力にある detected extension の origin で下記の疎通確認 3 点が通るなら既存サーバーを再利用する
    - 既存サーバーが別用途または疎通確認に失敗する場合は `7874`, `7875`... の空き port を選ぶ
 
 3. **バックグラウンド起動**:
 
    ```bash
-   EXTENSION_ID="<EXTENSION_ID>"
    PORT=7873
    mkdir -p .tmp/logs
-   nohup bunx tayk collection-serve "$CHANNEL_DIR/collections/planning" \
-     --allow-origin "chrome-extension://${EXTENSION_ID}" \
+   nohup uv run yt-collection-serve "$CHANNEL_DIR/collections/planning" \
+     --allow-extension suno-helper \
      --port "${PORT}" \
      > ".tmp/logs/collection-serve-${PORT}.log" 2>&1 &
    ```
 
    - 必ず `"$CHANNEL_DIR/collections/planning"` を渡す（dir mode）。collection 単体パスや `suno-prompts.json` 直指定は playlist phase がスキップされるため使わない
-   - `--allow-origin` は必須。未指定だと `GET /auth/token` と `POST /collections/<id>/downloaded` が 403 になる
+   - 起動ログに `detected extension: suno-helper -> <id> (chrome-extension://<id>)` が出ることを確認し、その origin を疎通確認に使う
+   - `--allow-extension` または fallback の `--allow-origin` は必須。未指定だと `GET /auth/token` と `POST /collections/<id>/downloaded` が 403 になる
 
 4. **起動後の疎通確認（3 点すべて必須）**:
 
    ```bash
    curl -s "http://<channel>.localhost:${PORT}/collections" | python3 -m json.tool | head -20
-   curl -s -H "Origin: chrome-extension://${EXTENSION_ID}" \
+   curl -s -H "Origin: chrome-extension://<detected-id>" \
      "http://<channel>.localhost:${PORT}/auth/token" | python3 -m json.tool
    ```
 
@@ -269,10 +272,10 @@ Suno-helper server: ✅ http://<channel>.localhost:<PORT> 起動済み / ⚠️ 
 ```
 
 音楽エンジンに応じた次ステップ案内:
-- **Suno**: 「suno-helper server は `http://<channel>.localhost:<PORT>` で起動済みです。Chrome で Suno Custom Mode を開き、suno-helper popup のローカル配信元からこのチャンネルを選び、対象 collection を選んで連続実行してください。全件完了で playlist 一括追加 + ZIP 一括 DL まで自動。完了後に `/wf-next` を実行（plain Suno UI への手動投入は非推奨）」
+- **Suno**: 「suno-helper server は `http://<channel>.localhost:<PORT>` で起動済みです。次は `/suno-helper` を実行し、browser use で Suno Custom Mode を開いて、suno-helper overlay / popup のローカル配信元からこのチャンネルを選び、対象 collection を選んで連続実行してください。全件完了で playlist 一括追加 + ZIP 一括 DL まで自動。完了後に `/wf-next` を実行（plain Suno UI への手動投入は非推奨）」
 - **Lyria**: 「`/wf-next` を実行すると Lyria 3 API が呼ばれ、コレクション尺に応じてセグメントが生成されます → ミキシング+マスタリング後に再度 `/wf-next`」
 
-**重要**: `/wf-new` が自動で行うのは Suno 用ローカル server の起動と疎通確認まで。`/suno-helper` のブラウザ実行（Chrome + Suno ログイン + 拡張ロード + 連続実行開始）と `/wf-next` の次フェーズ進行は user に委ねる。
+**重要**: `/wf-new` が自動で行うのは Suno 用ローカル server の起動と疎通確認まで。`/suno-helper` のブラウザ実行（Chrome + Suno ログイン確認 + 拡張 overlay / popup 操作 + 連続実行開始）は、次工程の `/suno-helper` が browser use 主経路で進める。ログイン、CAPTCHA、拡張未ロードなどの handoff 条件は `/suno-helper` 側の判断基準に従う。
 
 ## 障害時ガイダンス
 

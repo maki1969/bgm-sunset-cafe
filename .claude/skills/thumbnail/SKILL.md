@@ -1,6 +1,6 @@
 ---
 name: thumbnail
-description: "Use when コレクションのサムネイル（main.png）を CTR 最適化して生成するとき。「サムネイル」「画像生成」「アイキャッチ」で発動。SVG・汎用画像生成には使わない"
+description: "Use when コレクションの YouTube サムネイル（thumbnail.jpg）を CTR 最適化し、textless main.png/jpg を後続生成するとき。「サムネイル」「画像生成」「アイキャッチ」で発動。SVG・汎用画像生成には使わない"
 ---
 
 ## Overview
@@ -30,6 +30,15 @@ description: "Use when コレクションのサムネイル（main.png）を CTR
 - **新規チャンネル** → `/channel-new` を案内
 - **既存チャンネル**（YouTube で既に運営中）→ `/channel-new`（既存チャンネル取り込みモード）を案内
 
+## 完了条件
+
+- `10-assets/thumbnail.jpg`（テキスト付き YouTube サムネ）と `10-assets/main.png`（または `main.jpg`、textless 動画背景）が**別成果物として**それぞれユーザー承認・確定済み
+- テキスト付きサムネは承認前に `/thumbnail-compare` の 320px 視認性検証を通過している
+- `20-documentation/thumbnail-prompts.md` に textless 背景用・テキスト付き用の両プロンプトを保存済み
+- `workflow-state.json` の `thumbnail.approved = true` に更新済み
+
+**読み順**: 標準フローは「ワークフロー > 標準生成順序とファイル契約」から読む。「codex 経由の生成」章は `image_generation.provider: codex` のチャンネルのみ、「フォント安定化」「自動選択」章は該当機能を明示的に使うチャンネルのみ参照すればよい。
+
 ## When to Use
 
 - コレクションが確定し、サムネイル制作に着手するとき
@@ -52,7 +61,7 @@ description: "Use when コレクションのサムネイル（main.png）を CTR
 | `openai` | OpenAI gpt-image 系（CJK 文字描画が綺麗、16:9/9:16 ネイティブ対応） | `OPENAI_API_KEY` |
 | `codex` | `codex-image.sh` 経由で ChatGPT サブスク認証を使う（GCP 課金なし） | `codex login status` が `Logged in using ChatGPT` |
 
-OpenAI provider 使用時は `image_generation.openai.aspect_ratio` を `"16:9"` または `"9:16"` のいずれかに設定（thumbnail スキルは内部で 16:9 固定）。
+OpenAI provider 使用時は `image_generation.openai.aspect_ratio` を `"16:9"` または `"9:16"` のいずれかに設定（thumbnail スキルは内部で 16:9 固定）。`image_generation.openai.quality` の既定は `medium`。`high` は 1 枚あたりの単価が数倍高いため、コストを許容できるチャンネルのみ `quality: high` を明示指定する。
 
 `config/skills/thumbnail.yaml` の `image_generation.provider` が未設定の場合、デフォルトは `gemini`。channel-config 側で `image_generation.provider` が明示されている場合はそちらが優先される（既存の切り替え挙動は変更しない）。
 
@@ -68,7 +77,7 @@ image_generation:
   provider: codex
 ```
 
-その後、`bunx tayk generate-image` ではなく codex wrapper を使う:
+その後、`uv run yt-generate-image` ではなく codex wrapper を使う:
 
 ```bash
 bash .claude/skills/thumbnail/references/codex-image.sh --require-reference \
@@ -84,13 +93,15 @@ image_generation:
   provider: openai
   openai:
     aspect_ratio: "16:9"
+    # quality 未指定時の既定は medium。high は単価が数倍高いので明示 opt-in のみ
+    # quality: high
 ```
 
-Gemini / OpenAI の CLI 経路で全 attempt が失敗した場合、`bunx tayk generate-image` はこの fallback 章を案内する。生成物の品質差が出るため、自動で provider を切り替えて上書きすることはしない。
+Gemini / OpenAI の CLI 経路で全 attempt が失敗した場合、`uv run yt-generate-image` はこの fallback 章を案内する。生成物の品質差が出るため、自動で provider を切り替えて上書きすることはしない。
 
 ## codex 経由の生成
 
-`image_generation.provider: codex` のチャンネルでは、`bunx tayk generate-image` ではなく `codex-image.sh` を正規の生成経路として使う。`ImageProvider` API 実装は持たないため、`bunx tayk generate-image` に誤配線した場合は明示エラーでこの shell 経路へ誘導される。
+`image_generation.provider: codex` のチャンネルでは、`uv run yt-generate-image` ではなく `codex-image.sh` を正規の生成経路として使う。`ImageProvider` API 実装は持たないため、`uv run yt-generate-image` に誤配線した場合は明示エラーでこの shell 経路へ誘導される。
 
 前提:
 - codex CLI 0.131 系以降（旧 stdout プロトコル `generated image <id> <base64>` は 0.131 で削除済み）
@@ -103,7 +114,7 @@ Gemini / OpenAI の CLI 経路で全 attempt が失敗した場合、`bunx tayk 
 
 ```bash
 bash .claude/skills/thumbnail/references/codex-image.sh --require-reference \
-  "a cozy cafe table with steaming coffee, soft morning light" \
+  "TTP this reference thumbnail, then improve it into a stronger original thumbnail for cozy cafe morning coffee. Keep the winning layout and make the title readable on mobile." \
   collections/planning/sample/10-assets/thumbnail-codex-v1.png \
   data/thumbnail_compare/benchmark/<channel>/<reference>.jpg
 ```
@@ -114,7 +125,7 @@ TTP 参照画像から上位互換サムネを作る場合は、長い個別指�
 `image_generation.codex.default_prompt_template` を使う。参照画像は mood reference
 ではなく winning template として扱い、変える要素は `{title}` と品質改善
 （mobile readability / face impact / no logos / no watermarks / no broken hands）に限定する。
-日本語方針は「TTPを徹底して上位互換の生成」。
+日本語方針は「TTPを徹底してテキスト付き thumbnail を先に確定する」。
 
 codex 経路でも標準ファイル契約は同じ:
 
@@ -131,6 +142,10 @@ Keep the winning layout, typography feel, character scale, color mood, texture, 
 Make it cleaner, more readable on mobile, stronger face impact, no logos, no watermarks, no broken hands.
 Use the title {title}.
 ```
+
+このテンプレートは `config.default.yaml` の `image_generation.codex.default_prompt_template` と完全一致させる（`tests/test_thumbnail_skill_assets.py` で機械担保）。
+
+**`{title}` の意味論**: `{title}`（`codex-prompt.py` の `title` 引数）に渡すのは**サムネに焼くテキスト（見出し + 短いサブタイトル）だけ**。動画タイトル全文を渡さない — 旧テンプレート運用時に動画タイトル全文がそのまま画像に焼き込まれた事故があり、その再発防止のための契約。
 
 内部実装の要約:
 
@@ -149,7 +164,7 @@ Use the title {title}.
 - 失敗時 wrapper は `agent_message (最終)` と codex stderr の末尾 30 行を診断 dump するので、これを見て prompt 短縮 or 参照画像見直しに切り替える
 
 この経路のスコープ:
-- `bunx tayk generate-image` の API 呼び出しは使わない
+- `uv run yt-generate-image` の API 呼び出しは使わない
 - `ImageProvider` 実装は持たない
 - wrapper 自体のリトライなし
 - GCP 課金なし。ChatGPT サブスクの fair-use 対象で、`cost_per_image_usd` は通常 `null`
@@ -184,14 +199,14 @@ Use the title {title}.
 |---|---|
 | `single_step`（**デフォルト**・TTP 推奨）| テキスト付き参照画像から差分のみ指示し、YouTube 用のテキスト付きサムネ候補を 1 ステップで生成。ベンチマーク模倣（TTP）の標準実装 |
 | `diff_from_reference` | 既存キャラ画像を参照に差分指示 |
-| `two_phase` | 従来の 2 フェーズ（背景 → テキストオーバーレイ）|
+| `two_phase` | 従来方式フォールバック。既存参照を選択 → テキスト付き `thumbnail.jpg` 確定 → 承認済み `thumbnail.jpg` から textless `main.png/jpg` 再生成 |
 
 ### 参照画像モード（必須）
 
 参照画像を渡して TTP の勝ちパターンを踏襲する方式。`single_step` では参照画像なしの生成は行わない。
 
 ```bash
-bunx tayk generate-image \
+uv run yt-generate-image \
   --ttp-strict-references \
   --prompt "<prompt_prefix を含むプロンプト>" \
   --reference <channel_dir>/<reference_images.default> \
@@ -202,7 +217,7 @@ bunx tayk generate-image \
 - `reference_images.default` には同じベンチマークチャンネル内の別サムネイル画像を並べる
 - `--max-attempts N` のときは N 枚以上のユニーク参照画像が必要。不足・重複・同一参照の再利用はエラー
 - `--reference-index N` を指定した場合のみ単一参照固定になり、attempt 数は 1 に固定される
-- `path_base: "channel_dir"` の場合、パスはチャンネルディレクトリからの相対パス
+- `path_base: "channel_dir"` の場合、パスはプロジェクトルートからの相対パス
 - `--reference` 使用時は `composition_prefix` が自動スキップされる（generate_image.py 修正済み）
 
 ## プロンプト構築
@@ -215,19 +230,20 @@ bunx tayk generate-image \
 
 ### 標準生成順序とファイル契約
 
-`/thumbnail` の標準手順は、**テキスト付き YouTube サムネ → テキストなし動画背景**の順に進める。
+`/thumbnail` の標準手順は、**テキストなし動画背景 → テキスト付き YouTube サムネ**の順に進める。
 
-1. ベンチマーク先サムネを参照画像にして、YouTube 用のテキスト付きサムネ候補を生成する。
-2. 承認したテキスト付き画像を参照画像にして、文字・ロゴ・タイポグラフィを除去したテキストなし版を AI で再生成する。
-3. テキスト付き最終サムネは `10-assets/thumbnail.jpg`、テキストなし動画背景は `10-assets/main.png` または `10-assets/main.jpg` として確定する。
-4. `config/skills/loop-video.yaml::enabled: true` のチャンネルでは、テキストなし `main.png/jpg` を `/loop-video` に渡して `loop.mp4` を生成する。
-5. `config/skills/loop-video.yaml::enabled: false` のチャンネルでは Veo を実行せず、テキストなし `main.png/jpg` を静止画背景として `/videoup` に渡す。
+1. ベンチマーク先サムネを参照画像にして、構図・色温度・主役スケール・背景テクスチャだけを踏襲したテキストなし動画背景候補を生成する。
+2. 背景候補を `open` と `uv run yt-thumbnail-check` で確認し、ユーザー承認後に `10-assets/main.png` または `10-assets/main.jpg` として確定する。
+3. 承認済み `main.png/jpg` を参照画像にして、YouTube 用のテキスト付きサムネ候補を生成する。
+4. `/thumbnail-compare` で 320px 視認性検証後にユーザー承認し、テキスト付き最終サムネを `10-assets/thumbnail.jpg` として確定する。
+5. `config/skills/loop-video.yaml::enabled: true` のチャンネルでは、テキストなし `main.png/jpg` を `/loop-video` に渡して `loop.mp4` を生成する。
+6. `config/skills/loop-video.yaml::enabled: false` のチャンネルでは Veo を実行せず、テキストなし `main.png/jpg` を静止画背景として `/videoup` に渡す。
 
 `thumbnail.jpg` はアップロード用の文字入りサムネイル、`main.png/jpg` は動画背景・loop-video 入力用の文字なし素材として扱う。両者を同一画像で代用しない。
 
 ### Single-Step / TTP モード（`generation_mode: "single_step"`、デフォルト・推奨）
 
-ベンチマーク模倣（**TTP**: trace / imitate）の標準実装。テキスト付きベンチマーク参照画像（テキストレイアウト・背景テクスチャ・オブジェクト配置を含む）を参照にして、**変更点だけ**をプロンプトで指示する。1 回目の生成では、YouTube 用のテキスト付きサムネ候補を作る。
+ベンチマーク模倣（**TTP**: trace / imitate）の標準実装。テキスト付きベンチマーク参照画像（背景テクスチャ・オブジェクト配置・主役スケールを含む）を参照にして、**背景として維持する要素と除去する文字要素だけ**をプロンプトで指示する。1 回目の生成では、YouTube 用の文字をまだ載せず、動画にも使う textless 背景候補を作る。TTP 参照のテキストレイアウトは、後段の文字入りサムネ生成時に視認性・情報量の参考として扱う。
 
 **重要**: 参照画像と同じ要素（レイアウト、固定オブジェクト、テキスト配置）はプロンプトに含めない。差分のみを指示することで、参照画像のクオリティを維持しつつ変更が正しく反映される。コピーではなくバリエーションを作るのがゴール。
 
@@ -235,7 +251,7 @@ bunx tayk generate-image \
 
 #### プリフライト
 
-`generation_mode: "single_step"` で `--reference` を指定せずに `bunx tayk generate-image` を起動するとエラー中断する。次の対処が必要:
+`generation_mode: "single_step"` で `--reference` を指定せずに `uv run yt-generate-image` を起動するとエラー中断する。次の対処が必要:
 
 1. **skill-config に `reference_images.default` が未設定** → `config/skills/thumbnail.yaml` の `image_generation.gemini.reference_images.default` にベンチマークサムネのパス（文字列 1 件 or list 複数件）を設定
 2. **設定はあるが CLI 引数に展開していない** → `--reference <path>` で渡す。list なら `--reference A --reference B --reference C` のように複数指定
@@ -271,43 +287,43 @@ config 側のデフォルトは `image_generation.gemini.single_step.{max_attemp
 各パス（`CHANNEL_DIR` 相対）を絶対パスに解決して `--reference` を列挙する:
 
 ```bash
-bunx tayk generate-image \
+uv run yt-generate-image \
   --reference <CHANNEL_DIR>/<default[0]> \
   --reference <CHANNEL_DIR>/<default[1]> \
   --ttp-strict-references \
   --max-attempts 3 \
   --prompt "<diff_prompt_template を置換したプロンプト>" \
-  --output <collection-path>/10-assets/thumbnail-v1.jpg -y
+  --output <collection-path>/10-assets/main-v1.png -y
 ```
 
 stock 画像を別スコープとして混ぜたい場合だけ、`config/skills/thumbnail.yaml` の `image_generation.gemini.reference_images.stock.enabled: true` を明示し、採用ログ stderr の `[INFO] stock 採用: ...` を保存する。stock を混ぜると「同じベンチマークチャンネルの別サムネ」ではなくなるため、生成後の `thumbnail-prompts.md` に attempt ごとの参照元を必ず記録する。
 
-4. `open` でプレビュー → `/thumbnail-compare` で 320px 視認性検証 → ユーザー承認 → `cp thumbnail-v1.jpg thumbnail.jpg`。`image_generation.auto_selection.enabled: true` のチャンネルでは、ユーザー承認の代わりに「自動選択（auto-selection・opt-in）」章の `yt-thumbnail-auto-select` で確定する
-5. 承認済み `thumbnail.jpg` を参照画像にして、テキストなし動画背景を AI 再生成:
+4. `open` でプレビュー → `uv run yt-thumbnail-check <collection-path>/10-assets/main-v1.png --json` → ユーザー承認 → `cp main-v1.png main.png`（JPEG で確定する運用では `main-v1.jpg` → `main.jpg` に揃える。拡張子を偽装しない）
+5. 承認済み `main.png/jpg` を参照画像にして、テキスト付き YouTube サムネを AI 生成:
 
 ```bash
 COLLECTION_PATH="<collection-path>"
-TEXTLESS_PROMPT="$(cat <<'PROMPT'
-<textless background regeneration prompt>
+THUMBNAIL_PROMPT="$(cat <<'PROMPT'
+<text-included thumbnail prompt>
 PROMPT
 )"
 
-bunx tayk generate-image \
-  --reference "${COLLECTION_PATH}/10-assets/thumbnail.jpg" \
-  --prompt "$TEXTLESS_PROMPT" \
-  --output "${COLLECTION_PATH}/10-assets/main-v1.png" -y
+uv run yt-generate-image \
+  --reference "${COLLECTION_PATH}/10-assets/main.png" \
+  --prompt "$THUMBNAIL_PROMPT" \
+  --output "${COLLECTION_PATH}/10-assets/thumbnail-v1.jpg" -y
 ```
 
-テキストなし再生成プロンプトでは、参照画像の構図・主役スケール・光・色温度・背景テクスチャは維持し、タイトル文字、字幕、ロゴ、透かし、タイポグラフィ、チャンネル名だけを除去する。新しいテキストを追加しないことを明示する。
+テキスト付き生成プロンプトでは、承認済み背景の構図・主役スケール・光・色温度・背景テクスチャを維持し、`thumbnail_text` のタイトル・チャンネル名だけを追加する。背景を描き直さないこと、文字以外の新しい主役やロゴを追加しないことを明示する。
 
-6. `open` でプレビュー → ユーザー承認 → `cp main-v1.png main.png`（JPEG で確定する運用では `main-v1.jpg` → `main.jpg` に揃える。拡張子を偽装しない）
-7. `20-documentation/thumbnail-prompts.md` に、テキスト付き生成プロンプトとテキストなし再生成プロンプトの両方を保存する
+6. `open` でプレビュー → `/thumbnail-compare` で 320px 視認性検証 → ユーザー承認 → `cp thumbnail-v1.jpg thumbnail.jpg`
+7. `20-documentation/thumbnail-prompts.md` に、テキストなし背景生成プロンプトとテキスト付き生成プロンプトの両方を保存する
 
 #### 運用上の注意
 
 - **リトライ前提**: 画像生成プロバイダーは同一プロンプトでも瞬発的にエラーを返す。各 attempt 内で内蔵リトライ最大 2 回が走る
-- **テキスト継承**: 参照画像内のキャッチコピー・ジャンルタグ・フォントはデフォルトで継承される。変えたい部分だけ明示指示
-- **テキストなし版の作成**: `main.png/jpg` は `thumbnail.jpg` から文字だけを取り除いた動画背景素材として再生成する。文字入り `thumbnail.jpg` をそのまま動画背景や `/loop-video` 入力にしない
+- **テキスト除去**: 初回の textless 背景生成では、参照サムネ内のキャッチコピー・ジャンルタグ・フォントが焼き込まれやすい。`text_strip_clause` / `Remove all text` を明示し、文字情報は第2段のテキスト付きサムネ生成だけで扱う
+- **テキストなし版の先行確定**: `main.png/jpg` は文字入り生成より先に承認する動画背景素材。文字入り `thumbnail.jpg` をそのまま動画背景や `/loop-video` 入力にしない
 - **コスト**: 事前見積もりは `config/skills/thumbnail.yaml` の `image_generation.<provider>.cost_per_image_usd` を指定したときのみ CLI 表示に出る。未指定なら「不明」と表示され、実コストは GCP Cloud Console > Billing で確認する（`max_attempts × 1 リクエスト` ＋ 各 attempt で内蔵リトライ最大 2 回）
 
 #### 失敗時の対処
@@ -332,25 +348,25 @@ bunx tayk generate-image \
 - [ ] `diff_prompt_template` に参照と重複する要素（レイアウト・固定オブジェクト・テキスト配置・既知の色味）を書いていない。差分のみを記述する
 - [ ] `diff_prompt_template` に `${ip_safety_clause}` 相当の除外句（`no signature, no autograph, no watermark, no logo, no brand mark, clean corners`）を含めている (#569)。参照元ベンチマークサムネに署名・サイン・透かし・チャンネルロゴ等の識別マークがある場合は特に必須
 - [ ] stock 合成（#364）の扱いを確認し、`image_generation.gemini.reference_images.stock.enabled` が意図どおりになっている
+- [ ] ベンチマーク参照から textless `main-v1.png/jpg` を先に生成し、構図・色温度・背景テクスチャをユーザー承認する段取りになっている
+- [ ] 承認済み `main.png/jpg` を参照してテキスト付き `thumbnail-v1.jpg/png` を生成する段取りになっている
 - [ ] サムネ承認**前**に `/thumbnail-compare` を実行し、320px 縮小時の文字可読性・コントラスト・主役認識を検証する段取りになっている
-- [ ] 承認済み `thumbnail.jpg` からテキストなし `main.png/jpg` を AI 再生成する段取りになっている
-- [ ] `20-documentation/thumbnail-prompts.md` にテキスト付き生成プロンプトとテキストなし再生成プロンプトの両方を保存する段取りになっている
+- [ ] `20-documentation/thumbnail-prompts.md` にテキストなし背景生成プロンプトとテキスト付き生成プロンプトの両方を保存する段取りになっている
 
 チェック通過後に本章上部の手順へ戻って `/thumbnail` を進める。CLI エラーで止まったときは、このチェックリストではなく本章上部の `#### プリフライト` を参照する。
 
 ### Two-Phase モード（従来方式・フォールバック）
 
-Two-Phase は旧チャンネル向けのフォールバック。使う場合も、最終契約は `thumbnail.jpg`（テキスト付き YouTube サムネ）と `main.png/jpg`（テキストなし動画背景）を別成果物として確定する。
+Two-Phase は旧チャンネル向けのフォールバック。使う場合も、textless 背景を先に承認し、最終契約は `thumbnail.jpg`（テキスト付き YouTube サムネ）と `main.png/jpg`（テキストなし動画背景）を別成果物として確定する。
 
-#### Phase 1: 背景候補生成（draft main）
+#### Phase 1: 既存参照の選択（新規生成しない）
 
-既存 `main.png/jpg` は企画参照または過去背景として扱い、`thumbnail.jpg` と同一画像で代用しない。Two-Phase で背景を先に生成した場合も、Phase 2 後に承認済み `thumbnail.jpg` から textless `main.png/jpg` を再生成して最終背景を更新する。
+既存 `main.png/jpg`、`planning-preview.png`、または `reference_images` は、Phase 2 のテキスト付き候補生成の参照素材としてだけ使う。ここでは `yt-generate-image` を実行せず、textless 動画背景として承認・確定もしない。最終 `main.png/jpg` は Phase 3 で承認済み `thumbnail.jpg` から AI 再生成する。
 
-背景候補を新規に作る場合:
-1. テーマに合わせてプロンプトを構築（`references/prompting.md` の原則と `references/sample-prompts.md` のテンプレートを参照）
-2. 参照画像モードなら `reference_images` から適切な画像を選択
-3. 生成: `bunx tayk generate-image --reference <参照画像> --prompt <プロンプト> --output 10-assets/main-v1.png -y`
-4. `open` でプレビュー → ユーザー承認 → `cp main-v1.png main.png`
+参照素材を選ぶ場合:
+1. テーマに合う既存 `main.png/jpg`、`planning-preview.png`、または `reference_images` から 1 枚以上を選択する
+2. `open` でプレビューし、Phase 2 のテキスト付き候補生成の参照に使えるかだけ確認する
+3. 参照素材を `main.png/jpg` へコピーしない。`main.png/jpg` は Phase 3 でだけ確定する
 
 #### Phase 2: テキストオーバーレイ（thumbnail.jpg）
 
@@ -362,9 +378,13 @@ Two-Phase は旧チャンネル向けのフォールバック。使う場合も�
 
 **未定義の場合（フォールバック）:** `references/sample-prompts.md` の「Two-Phase モードのテキストオーバーレイ・フォールバックプロンプト」を使用する。
 
-3. 生成: `bunx tayk generate-image --reference 10-assets/main.png --prompt <テキスト指示> --output 10-assets/thumbnail-v1.jpg -y`
+3. 生成: `uv run yt-generate-image --reference <既存参照画像> --prompt <テキスト指示> --output 10-assets/thumbnail-v1.jpg -y`
 4. `open` でプレビュー → ユーザー承認 → `cp thumbnail-v1.jpg thumbnail.jpg`
-5. 承認済み `thumbnail.jpg` を参照して textless `main-v1.png` を AI 再生成し、承認後 `cp main-v1.png main.png` で動画背景を確定する
+
+#### Phase 3: 承認済み thumbnail から textless main を再生成
+
+1. 承認済み `thumbnail.jpg` を参照して textless `main-v1.png` を AI 再生成する。
+2. `open` でプレビュー → ユーザー承認 → `cp main-v1.png main.png` で動画背景を確定する（JPEG で確定する運用では `main-v1.jpg` → `main.jpg` に揃える）。
 
 ## フォント安定化（#1332）
 
@@ -372,12 +392,12 @@ Two-Phase は旧チャンネル向けのフォールバック。使う場合も�
 
 | 経路 | 仕組み | フォント再現性 |
 |---|---|---|
-| **AI プロンプト経路**（既定） | プロンプトで書体の雰囲気を指示（`thumbnail_text.font` / `single_step.typography_clause`） | **保証されない**。AI 画像生成はフォント名を厳密に再現できず、同じ指示でも生成ごとに書体が揺れる |
+| **AI プロンプト経路**（既定） | 第2段のテキスト付きサムネ生成プロンプトで書体の雰囲気を指示（`thumbnail_text.font` / `single_step.typography_clause`） | **保証されない**。AI 画像生成はフォント名を厳密に再現できず、同じ指示でも生成ごとに書体が揺れる |
 | **決定的合成経路**（`yt-thumbnail-text`） | textless 背景に実フォントファイル（.ttf/.otf/.ttc）を Pillow で描画 | **完全に安定**。同一の背景・テキスト・設定なら常に同一出力 |
 
 ### AI プロンプト経路でのフォント指示
 
-- **single_step（TTP）**: 参照画像のタイポグラフィ「感」がデフォルトで継承されるが、書体は生成ごとに揺れる。書体の一貫性を高めたい場合は `diff_prompt_template` に `${typography_clause}` を展開し、`{font_description}` を `thumbnail_text.font.copy` の値で置換する
+- **single_step（TTP）**: 初回 `diff_prompt_template` は textless `main-v1.png/jpg` 背景生成専用のため、`${typography_clause}` やタイトル文字の描画指示を入れない。書体の一貫性を高めたい場合は、承認済み `main.png/jpg` から作る第2段のテキスト付き thumbnail prompt に `single_step.typography_clause` を展開し、`{font_description}` を `thumbnail_text.font.copy` の値で置換する
 - **two_phase**: Phase 2 のオーバーレイプロンプトで `thumbnail_text.font.copy` / `font.genre_tag` の記述が使われる
 
 いずれも改善であって保証ではない。「同一チャンネルで常に同じフォント」が必要なら決定的合成経路を使う。
@@ -399,22 +419,26 @@ image_generation:
 
 `yt-thumbnail-text` は標準 `/thumbnail` フローから自動分岐しない。フォントの完全固定が必要なコレクションで、運用者がこの経路を明示的に選んだときだけ実行する。
 
-生成手順（single_step の代替として明示実行）:
+生成手順（フォント固定が必要な場合の明示実行）:
 
-1. textless 背景候補を生成する（既存手順どおり `main-v1.png` を作る、または承認済み `main.png` を使う）
-2. 実フォントでテキストを合成する:
+この経路も標準契約に従い、最初にテキスト付き `thumbnail-v*.jpg` を生成・承認して `thumbnail.jpg` を確定する。その後、承認済み `thumbnail.jpg` から textless `main-v*.png/jpg` を AI 再生成し、必要な場合だけ実フォントでテキスト付きサムネを再合成する。
+
+1. 標準 Single-Step または Two-Phase でテキスト付き候補を生成し、`thumbnail.jpg` を承認・確定する。
+2. 承認済み `thumbnail.jpg` を参照画像にして、textless 背景候補 `main-v1.png` を AI 再生成する。
+3. textless 背景候補を承認し、`cp main-v1.png main.png` で動画背景を確定する。
+4. フォント固定版の再合成が必要な場合、実フォントでテキスト付き候補を合成する:
 
 ```bash
-bunx tayk thumbnail-text \
+uv run yt-thumbnail-text \
   --background <collection-path>/10-assets/main.png \
   --title "<Title Line 1>" --title "<Title Line 2>" \
   --channel-name "<channel_name>" \
   --output <collection-path>/10-assets/thumbnail-v1.jpg
 ```
 
-3. `open` でプレビュー → `/thumbnail-compare` で 320px 視認性検証 → 承認 → `cp thumbnail-v1.jpg thumbnail.jpg`
+5. `open` でプレビュー → `/thumbnail-compare` で 320px 視認性検証 → 承認 → `cp thumbnail-v1.jpg thumbnail.jpg`
 
-この経路では `thumbnail.jpg` が textless 背景 + 決定的テキストで完結するため、「承認済み thumbnail.jpg から textless 版を AI 再生成する」工程は不要（背景がそのまま `main.png` になる）。
+決定的合成はフォント安定化だけを担う。textless `main.png/jpg` を先に最終化してから `thumbnail.jpg` を作る旧順序には戻さず、承認済み `thumbnail.jpg` から textless 版を AI 再生成する工程は維持する。
 
 ### フォント指定に失敗した場合
 
@@ -428,7 +452,7 @@ bunx tayk thumbnail-text \
 
 ## 自動選択（auto-selection・opt-in）
 
-TTP 参照画像が固定されているチャンネルでは、候補生成後のユーザー承認を省略し、`bunx tayk thumbnail-auto-select` で `10-assets/thumbnail.jpg` を自動確定できる（#1370）。`auto_selection.enabled` が false / 未設定のチャンネルでは何も変わらず、従来の手動承認フローを使う。
+TTP 参照画像が固定されているチャンネルでは、候補生成後のユーザー承認を省略し、`uv run yt-thumbnail-auto-select` で `10-assets/thumbnail.jpg` を自動確定できる（#1370）。`auto_selection.enabled` が false / 未設定のチャンネルでは何も変わらず、従来の手動承認フローを使う。
 
 有効化（チャンネル側 `config/skills/thumbnail.yaml`）:
 
@@ -446,13 +470,13 @@ image_generation:
 1. 候補生成後、dry-run で採点とランキングを確認する:
 
 ```bash
-bunx tayk thumbnail-auto-select <collection-path> --dry-run
+uv run yt-thumbnail-auto-select <collection-path> --dry-run
 ```
 
 2. 問題なければ apply で確定する（`--json` で選択理由を構造化出力できる）:
 
 ```bash
-bunx tayk thumbnail-auto-select <collection-path> --apply
+uv run yt-thumbnail-auto-select <collection-path> --apply
 ```
 
 選択ロジック（deterministic・学習なし）:
@@ -474,15 +498,23 @@ bunx tayk thumbnail-auto-select <collection-path> --apply
 textless 背景候補の自動セルフチェック（#489）:
 
 ```bash
-bunx tayk thumbnail-check <collection-path>/10-assets/main-v1.png --json
+uv run yt-thumbnail-check <collection-path>/10-assets/main-v1.png --json
 ```
 
-`bunx tayk thumbnail-check` は `main-v1.png` / `main-v1.jpg` のような **テキストなし背景候補**を対象にする。Gemini Vision で `collection-ideate.yaml` の `objects.fixed` と
+`uv run yt-thumbnail-check` は `main-v1.png` / `main-v1.jpg` のような **テキストなし背景候補**を対象にする。Gemini Vision で `collection-ideate.yaml` の `objects.fixed` と
 `self_check.no_logo_guard` から YES/NO チェックリストを組み立て、画像に対する合否を
 JSON で返す（終了コード 0=合格 / 1=不合格）。手作業チェックの前段スクリーニングとして、
 TTP 構図逸脱（wet_runway 不在・矩形ロゴ混入・テキスト burned-in 等）を機械的に検出する。
 
+textless main 候補生成後（`main-v1.png` / `main-v1.jpg`）:
+- [ ] ベンチマーク参照の構図・主役スケール・光・色温度・背景テクスチャが textless 背景として維持されているか
+- [ ] タイトル文字、字幕、ロゴ、透かし、タイポグラフィ、チャンネル名が残っていないか
+- [ ] 新しい文字や記号が追加されていないか
+- [ ] `uv run yt-thumbnail-check <collection-path>/10-assets/main-v1.png --json` を通したか（JPEG 候補なら `main-v1.jpg` を指定）
+- [ ] `/loop-video` 入力や `/videoup` 静止背景として使える textless 背景になっているか
+
 テキスト付き thumbnail 候補生成後（`thumbnail-v1.jpg` / `thumbnail-codex-v1.png`）:
+- [ ] 承認済み `main.png/jpg` の構図・主役スケール・光・色温度・背景テクスチャが維持されているか
 - [ ] `/thumbnail-compare` で 320px 縮小時のタイトル可読性・コントラスト・主役認識を確認したか
 - [ ] タイトルテキストが `composition_rules.text_lines` の制約内か
 - [ ] `thumbnail_text.channel_name` が表示されているか
@@ -493,13 +525,6 @@ TTP 構図逸脱（wet_runway 不在・矩形ロゴ混入・テキスト burned-
 - [ ] キャラの顔が見えているか（`fixed_character.face` の指示通り）
 - [ ] キャラサイズが `composition_rules.character_size` を満たしているか
 - [ ] **解剖学チェック（手・指）**: キャラが写っている場合、手・指が解剖学的に正しいか（各手 5 本指・指の分離が明瞭・指の融合や本数異常・溶融が無い・プロポーションが破綻していない）。**特に楽器持ちキャラ・指を伸ばす/握るポーズでは Gemini が破綻しやすい**ため必ず Read ツールで等倍プレビューを開いて目視確認する。NG なら `anatomy_clause` を強調 / 再生成 / プロバイダー切り替え（codex は人体破綻に強い傾向）で対応する（#570）
-
-textless main 候補生成後（`main-v1.png` / `main-v1.jpg`）:
-- [ ] 承認済み `thumbnail.jpg` / `thumbnail.png` の構図・主役スケール・光・色温度・背景テクスチャが維持されているか
-- [ ] タイトル文字、字幕、ロゴ、透かし、タイポグラフィ、チャンネル名が残っていないか
-- [ ] 新しい文字や記号が追加されていないか
-- [ ] `bunx tayk thumbnail-check <collection-path>/10-assets/main-v1.png --json` を通したか（JPEG 候補なら `main-v1.jpg` を指定）
-- [ ] `/loop-video` 入力や `/videoup` 静止背景として使える textless 背景になっているか
 
 > **Note (#570)**: キャラ + 手が写る構図では、`image_generation.gemini.single_step.anatomy_clause` をプロンプト末尾に `${anatomy_clause}` として展開しておくと、Gemini の手・指破綻（指の融合・本数異常・溶融）の発生率を下げられる。`/collection-ideate` の single_step プレビューは企画参照素材であり最終 thumbnail には流用しないが、参照素材として採用する前にも最低限の QA（手・指 / 署名 / ロゴ）を通すこと。
 
@@ -531,20 +556,20 @@ textless main 候補生成後（`main-v1.png` / `main-v1.jpg`）:
 
 | attempt | output | reference_image | benchmark_channel |
 |---:|---|---|---|
-| 1 | `10-assets/thumbnail-v1.jpg` | `<参照画像 1>` | `<benchmark_channel>` |
-| 2 | `10-assets/thumbnail-v2.jpg` | `<参照画像 2>` | `<benchmark_channel>` |
-| 3 | `10-assets/thumbnail-v3.jpg` | `<参照画像 3>` | `<benchmark_channel>` |
+| 1 | `10-assets/main-v1.png` | `<参照画像 1>` | `<benchmark_channel>` |
+| 2 | `10-assets/main-v2.png` | `<参照画像 2>` | `<benchmark_channel>` |
+| 3 | `10-assets/main-v3.png` | `<参照画像 3>` | `<benchmark_channel>` |
+
+## Textless Background Prompt (main.png/main.jpg)
+
+\```
+<ベンチマーク参照画像からテキストなし背景を生成したプロンプト>
+\```
 
 ## Text-Included Thumbnail Prompt (thumbnail.jpg)
 
 \```
-<ベンチマーク参照画像からテキスト付きサムネを生成したプロンプト>
-\```
-
-## Textless Background Regeneration Prompt (main.png/main.jpg)
-
-\```
-<承認済み thumbnail.jpg からテキストなし背景を再生成したプロンプト>
+<承認済み main.png/jpg からテキスト付きサムネを生成したプロンプト>
 \```
 ```
 
@@ -564,7 +589,7 @@ textless main 候補生成後（`main-v1.png` / `main-v1.jpg`）:
 
 ```bash
 THEME="<theme-slug>"   # 例: tavern / library / jazz-bar
-bunx tayk stock-archive \
+uv run yt-stock-archive \
   10-assets/main-v*.png 10-assets/main-v*.jpg \
   10-assets/thumbnail-v*.jpg 10-assets/thumbnail-v*.png 10-assets/thumbnail-codex-v*.png \
   --theme "$THEME" \
@@ -597,9 +622,9 @@ stock の操作 CLI:
 
 | CLI | 用途 |
 |---|---|
-| `bunx tayk stock-list [--theme T] [--source-role R] [--limit N] [--format table\|json]` | stock 一覧（新しい順） |
-| `bunx tayk stock-preview [--theme T] [--limit N]` | macOS `open` でプレビュー起動 |
-| `bunx tayk stock-prune [--retention-days N] [--max-per-theme N] [--dry-run]` | 古い画像 / 上限超過分を削除（config 既定値あり） |
+| `uv run yt-stock-list [--theme T] [--source-role R] [--limit N] [--format table\|json]` | stock 一覧（新しい順） |
+| `uv run yt-stock-preview [--theme T] [--limit N]` | macOS `open` でプレビュー起動 |
+| `uv run yt-stock-prune [--retention-days N] [--max-per-theme N] [--dry-run]` | 古い画像 / 上限超過分を削除（config 既定値あり） |
 
 `config/skills/thumbnail.yaml` の `image_generation.stock`:
 
@@ -607,8 +632,8 @@ stock の操作 CLI:
 image_generation:
   stock:
     enabled: true          # false で退避を無効化（unlink のみ）
-    retention_days: 90     # bunx tayk stock-prune の保持日数
-    max_per_theme: 50      # bunx tayk stock-prune の上限
+    retention_days: 90     # uv run yt-stock-prune の保持日数
+    max_per_theme: 50      # uv run yt-stock-prune の上限
 ```
 
 ### stock 再利用（参照画像プールへの自動合成）
@@ -636,15 +661,15 @@ image_generation:
 
 ## 長時間処理の取り扱い
 
-`bunx tayk generate-image` は Gemini / OpenAI への API 同期呼び出しで **10〜30 秒** ブロックする。`--max-attempts N` でローテーション生成する場合は `N × 10〜30 秒` かかる。**必ず Bash ツールを `run_in_background=true` で起動する**。これによりユーザーは処理中も同じセッションで質問できる（Claude Code は完了時に自動でメッセージ通知するため、`sleep` ループや `until` での自前ポーリングは禁止）。
+`uv run yt-generate-image` は Gemini / OpenAI への API 同期呼び出しで **10〜30 秒** ブロックする。`--max-attempts N` でローテーション生成する場合は `N × 10〜30 秒` かかる。**必ず Bash ツールを `run_in_background=true` で起動する**。これによりユーザーは処理中も同じセッションで質問できる（Claude Code は完了時に自動でメッセージ通知するため、`sleep` ループや `until` での自前ポーリングは禁止）。
 
 spawn 例:
 
 ```bash
-bunx tayk generate-image \
+uv run yt-generate-image \
   --ttp-strict-references \
   --reference <ref> --prompt "<prompt>" \
-  --output <collection-path>/10-assets/thumbnail-v1.jpg -y \
+  --output <collection-path>/10-assets/main-v1.png -y \
   > /tmp/thumbnail-$(date +%s).log 2>&1
 ```
 
@@ -655,7 +680,7 @@ bunx tayk generate-image \
 
 cmux 環境下（`$CMUX_WORKSPACE_ID` あり）であれば補助で `cmux set-status "thumbnail" "running" --icon "hourglass" --color "#f59e0b"`、完了で `cmux clear-status "thumbnail"` + `cmux notify --title "thumbnail 完了"` を呼ぶ（非 cmux 環境では skip）。
 
-完了通知が届いたらログ末尾から結果サマリー（生成された `thumbnail-vN.jpg` のパス、attempt 回数、内部リトライ有無）をユーザーへ返す。プロバイダーが瞬発エラーを返した場合はそのエラー行を抜き出して報告する。
+完了通知が届いたらログ末尾から結果サマリー（生成された `main-vN.png` のパス、attempt 回数、内部リトライ有無）をユーザーへ返す。プロバイダーが瞬発エラーを返した場合はそのエラー行を抜き出して報告する。
 
 ## 障害時ガイダンス
 
@@ -669,4 +694,5 @@ cmux 環境下（`$CMUX_WORKSPACE_ID` あり）であれば補助で `cmux set-s
 ## Next Step
 
 サムネイル確定後:
-→ `/suno <theme>` で音楽プロンプト生成
+→ Suno チャンネル: `/suno <theme>` で音楽プロンプト生成
+→ Lyria チャンネル: `/lyria <theme>` でマスター音源生成（`/suno` 系工程は不要）

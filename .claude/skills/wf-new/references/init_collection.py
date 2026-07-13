@@ -60,7 +60,7 @@ def build_state(collection_name: str, theme: str, track_count: int, selected_pla
 
 
 def main():
-    from youtube_automation.utils.config import channel_dir, load_config  # noqa: E402
+    from youtube_automation.utils.config import channel_dir, load_config
 
     parser = argparse.ArgumentParser(description="コレクションディレクトリと workflow-state.json を初期化")
     parser.add_argument("collection_name", help="コレクション表示名")
@@ -89,7 +89,7 @@ def main():
         print(f"[ERROR] ディレクトリが既に存在します: {base_path}", file=sys.stderr)
         print(
             "        骨格の欠落を補完する場合は手動 mkdir ではなく "
-            f"`bunx tayk collection-preflight {shlex.quote(dir_name)} --fix` を使ってください",
+            f"`uv run yt-collection-preflight {shlex.quote(dir_name)} --fix` を使ってください",
             file=sys.stderr,
         )
         sys.exit(1)

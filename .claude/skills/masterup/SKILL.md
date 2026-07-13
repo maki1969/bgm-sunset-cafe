@@ -9,6 +9,14 @@ SunoAI 楽曲のクロスフェード結合でマスター音源を自動生成�
 
 **ダウンロードの責務分離**: 楽曲のダウンロードは `/suno-helper` が一括ダウンロード機能で自動実行するのが primary path。本スキルの Step 2-3（WebFetch + CDN curl）は `/suno-helper` でダウンロード済みの場合はスキップされる。本スキルの主責務は **マスター音源生成 + workflow-state 更新** である。
 
+## 完了条件
+
+以下がすべて満たされたとき本スキルは完了とする（各項目の詳細は該当 Step が正）:
+
+1. Step 1.5 / 1.6 / 3〜4.5 の検証ゲートがすべて通過している（FAIL / MISSING / 混入 / 生成漏れが残る間は Step 5 に進まない）
+2. `01-master/` にマスター音源（既定 `master.mp3`）が生成されている
+3. `workflow-state.json` の `assets.raw_master` と `updated_at` が更新されている（`phase` は `"prepared"` のまま。`"mastered"` への遷移は `/wf-next` の責務）
+
 ## 設定読み込みゲート
 
 前提確認や Step 1 に入る前に、以下を必ず Read（Codex では同等のファイル閲覧）で開く。SKILL.md の説明や記憶から設定値を推測しない。
@@ -17,26 +25,35 @@ SunoAI 楽曲のクロスフェード結合でマスター音源を自動生成�
 2. `config/skills/masterup.json`（存在する場合）
 3. `config/skills/masterup.yaml`（JSON が存在しない場合の fallback）
 
-読み込み後は `youtube_automation.utils.skill_config.load_skill_config("masterup")` と同じ deep-merge 前提で、チャンネル上書きを優先して扱う。TS CLI `bunx tayk generate-master` は `config/skills/masterup.json` を優先し、存在しない場合のみ `config/skills/masterup.yaml` を fallback として読む。存在しない override は未設定として扱い、勝手に作成しない。
+読み込み後は `youtube_automation.utils.skill_config.load_skill_config("masterup")` と同じ deep-merge 前提で、チャンネル上書きを優先して扱う。TS CLI `uv run yt-generate-master` は `config/skills/masterup.json` を優先し、存在しない場合のみ `config/skills/masterup.yaml` を fallback として読む。存在しない override は未設定として扱い、勝手に作成しない。
+
+## 前提
+
+以下を確認し、満たさなければ前工程を案内して停止する:
+
+- チャンネルの音楽エンジンが Suno であること。Lyria チャンネルでは `/lyria` が `01-master/master.mp3` を直接出力するため本スキルは不要
+- 対象コレクションが `/suno` 完了済みであること（`collections/planning/` 配下に `workflow-state.json` があり `assets.music_prompts = true`、かつ `20-documentation/suno-prompts.json` が存在）。無ければ `/wf-new` → `/suno` を案内して停止する
+- `02-Individual-music/` にダウンロード済み音源が揃っていること（primary path は `/suno-helper` の一括ダウンロード）。未ダウンロードの場合は `/suno-helper` を案内するか、fallback としてプレイリスト URL を引数に受け取り Step 2-3 で DL する。**音源が揃っていれば playlist URL は不要**（URL 未指定を理由に停止しない。突合用 title list の解決順序は Step 1.6 が正）
+- `ffmpeg` / `ffprobe` が利用可能であること（`uv run yt-generate-master` が使用）。無ければ `/setup` を案内する
 
 ## 設定
 
 Python の `/masterup` 経路は skill-config (`.claude/skills/masterup/config.default.yaml`) とチャンネル上書きを deep-merge して読む。
-TS CLI `bunx tayk generate-master` は `audio` の実行時既定値を組み込み default として持ち、同梱 `config.default.yaml` の `audio.bitrate` / `audio.crossfade_duration` と同期テストで固定する。チャンネル側で上書きする場合は `config/skills/masterup.json` を優先する。既存チャンネル互換として `config/skills/masterup.yaml` もサポートするが、両方ある場合は JSON が優先される。TS CLI が読む `audio` section は optional で、`post_processing` / `pair_selection` だけの override は有効。`audio` が存在する場合は object でなければならず、未対応 YAML 行や空 scalar は config error として停止する。
+TS CLI `uv run yt-generate-master` は `audio` の実行時既定値を組み込み default として持ち、同梱 `config.default.yaml` の `audio.bitrate` / `audio.crossfade_duration` と同期テストで固定する。チャンネル側で上書きする場合は `config/skills/masterup.json` を優先する。既存チャンネル互換として `config/skills/masterup.yaml` もサポートするが、両方ある場合は JSON が優先される。TS CLI が読む `audio` section は optional で、`post_processing` / `pair_selection` だけの override は有効。`audio` が存在する場合は object でなければならず、未対応 YAML 行や空 scalar は config error として停止する。
 
 | 項目 | 既定 | 説明 |
 |---|---|---|
 | `audio.crossfade_duration` | 1.0 | トラック間クロスフェード秒数（metadata_generator のタイムスタンプ計算で参照） |
 | `audio.bitrate` | "192k" | マスター音源のビットレート |
-| `audio.target_duration_min` | (未設定) | `bunx tayk generate-master` で `--loop` / `--target-duration` 両方未指定時に `--target-duration MIN` 相当のデフォルトとして採用される目標尺（分）。チャンネル単位で「最低尺」を宣言したいときに設定する |
-| `audio.shuffle` | `false` | `bunx tayk generate-master` で CLI `--shuffle` / `--shuffle-seed` 未指定時に `--shuffle` 相当のデフォルトとして採用される。Suno で同一プロンプトから生成した類似イントロ群がマスター後半で連続するのを避けたいときに `true` にする |
+| `audio.target_duration_min` | (未設定) | `uv run yt-generate-master` で `--loop` / `--target-duration` 両方未指定時に `--target-duration MIN` 相当のデフォルトとして採用される目標尺（分）。チャンネル単位で「最低尺」を宣言したいときに設定する |
+| `audio.shuffle` | `false` | `uv run yt-generate-master` で CLI `--shuffle` / `--shuffle-seed` 未指定時に `--shuffle` 相当のデフォルトとして採用される。Suno で同一プロンプトから生成した類似イントロ群がマスター後半で連続するのを避けたいときに `true` にする |
 | `audio.shuffle_seed` | (未設定) | シャッフルの再現性 seed（整数）。`audio.shuffle: true` のときに CLI `--shuffle-seed` 未指定なら採用される。seed 単独設定では shuffle を有効化しない（skill-config は永続設定のため誤動作防止に明示要求とする / CLI の暗黙有効化とは挙動が異なる） |
-| `audio.pin_first_count` | `0` | `bunx tayk generate-master` で CLI `--pin-first` / `--pin-first-count` 未指定時に `--pin-first-count N` 相当のデフォルトとして採用される。ソート済み先頭 N 件を順序固定する（`audio.shuffle: true` と併用時は残りだけシャッフル）。`0` = 固定なし。retention に強い 1 曲を冒頭に置きたいときに `1` 以上を設定する |
+| `audio.pin_first_count` | `0` | `uv run yt-generate-master` で CLI `--pin-first` / `--pin-first-count` 未指定時に `--pin-first-count N` 相当のデフォルトとして採用される。ソート済み先頭 N 件を順序固定する（`audio.shuffle: true` と併用時は残りだけシャッフル）。`0` = 固定なし。retention に強い 1 曲を冒頭に置きたいときに `1` 以上を設定する |
 | `suno_download.cdn_url_template` | `https://cdn1.suno.ai/{song_id}.mp3` | Suno CDN URL テンプレート |
 | `suno_download.retry_count` | 3 | curl `--retry` に渡すリトライ回数 |
 | `suno_download.retry_delay_seconds` | 2 | curl `--retry-delay` に渡すリトライ間隔（秒） |
-| `post_processing.rain_layers.enabled` | `false` | `bunx tayk apply-rain-layers` の opt-in スイッチ。`true` で `branding/rain_layers/*.wav` を raw master に amix する後処理を有効化する |
-| `post_processing.rain_layers.volume_db` | `-19` | 各レイヤーに当てる減衰 dB（10^(-19/20) ≈ 0.112）。`bunx tayk apply-rain-layers` が ffmpeg `volume={dB}` でレイヤー毎に適用 |
+| `post_processing.rain_layers.enabled` | `false` | `uv run yt-apply-rain-layers` の opt-in スイッチ。`true` で `branding/rain_layers/*.wav` を raw master に amix する後処理を有効化する |
+| `post_processing.rain_layers.volume_db` | `-19` | 各レイヤーに当てる減衰 dB（10^(-19/20) ≈ 0.112）。`uv run yt-apply-rain-layers` が ffmpeg `volume={dB}` でレイヤー毎に適用 |
 | `post_processing.rain_layers.output_name` | `master-rain.wav` | 後処理出力ファイル名（`01-master/` 配下）。成功時に `workflow-state.json::assets.raw_master` がこの名前へ書き換わる |
 | `post_processing.rain_layers.output_codec` / `.output_sample_rate` | `pcm_s16le` / `44100` | 出力 WAV の ffmpeg コーデックとサンプリングレート（ステレオ固定）。後段の外部 DAW でミキシング+マスタリングする運用想定 |
 | `post_processing.suno_audio_cleanup.enabled` | `false` | Suno ダウンロード直後の個別音源に、無音カット / EQ / dynaudnorm / limiter / LUFS 正規化 / 末尾 fade guard を適用する opt-in |
@@ -49,7 +66,7 @@ TS CLI `bunx tayk generate-master` は `audio` の実行時既定値を組み込
 | `stock.filename_template` | `{collection_slug}__{song_id}__{title_slug}.{ext}` | stock 退避時のファイル名。使用可能 placeholder は `collection_slug` / `song_id` / `title_slug` / `ext` のみ。生成結果は basename のみ許可し、`/` / `\` / `..` / 絶対パスは失敗 |
 | `stock.on_duplicate` | `skip` | stock 先に同名ファイルがある場合の挙動。`skip` は既存 stock を残して入力音源を削除、`overwrite` は既存 stock を置換、`fail` は入力音源を触らず非 0 終了 |
 
-マスター音源生成は `bunx tayk generate-master` CLI がチャンネル側 `audio.crossfade_duration` override を読み、未指定時の組み込み default は同梱 `config.default.yaml` と同期テストで固定する。そのため実音声のクロスフェードと metadata_generator のタイムスタンプ計算は同じ既定値・同じチャンネル上書き値を使う。
+マスター音源生成は `uv run yt-generate-master` CLI がチャンネル側 `audio.crossfade_duration` override を読み、未指定時の組み込み default は同梱 `config.default.yaml` と同期テストで固定する。そのため実音声のクロスフェードと metadata_generator のタイムスタンプ計算は同じ既定値・同じチャンネル上書き値を使う。
 
 ## When to Use
 
@@ -65,29 +82,27 @@ Lyria で音源を生成するチャンネルでは `/lyria` が `01-master/mast
 
 | コマンド | 説明 | 例 |
 |---------|------|-----|
+| `/masterup` | DL 済み音源（`02-Individual-music/`）からマスター生成。URL 省略可（title list 解決は Step 1.6） | `/masterup` |
 | `/masterup <playlist-url>` | プレイリスト内の全曲をDL + マスター生成 | `/masterup https://suno.com/playlist/xxx` |
-| `bunx tayk generate-master --loop N` | マスター生成時に全トラックを N 回繰り返して結合 | `bunx tayk generate-master --loop 3` |
-| `bunx tayk generate-master --target-duration MIN` | 目標尺 (分) 以上になる最小ループ回数を自動算出 | `bunx tayk generate-master --target-duration 150` |
-| `bunx tayk generate-master --no-loop` | skill-config の目標尺を無視して 1 パスで生成 | `bunx tayk generate-master --no-loop` |
-| `bunx tayk generate-master --bitrate RATE` | `audio.bitrate` より優先する出力 MP3 bitrate | `bunx tayk generate-master --bitrate 256k` |
-| `bunx tayk generate-master --crossfade-duration SEC` | `audio.crossfade_duration` より優先する acrossfade 秒数。`0` 以下は validation error | `bunx tayk generate-master --crossfade-duration 1.5` |
-| `bunx tayk generate-master --shuffle` | 連結前に MP3 リストをシャッフル（OS entropy で seed 自動生成、stdout に `[Shuffle] seed=<N>` を出力） | `bunx tayk generate-master --shuffle` |
-| `bunx tayk generate-master --shuffle-seed N` | シャッフル順を固定（`--shuffle` を暗黙有効化、再現性検証用） | `bunx tayk generate-master --shuffle-seed 42` |
-| `bunx tayk generate-master --pin-first <files...>` | 先頭固定する MP3 ファイル名を順番指定（`--shuffle` 併用時も pin の順序は保持） | `bunx tayk generate-master --pin-first 00-hook.mp3 --shuffle` |
-| `bunx tayk generate-master --pin-first-count N` | ソート済み先頭 N 件を固定（`--shuffle` 併用時は残り N+1〜末尾のみシャッフル） | `bunx tayk generate-master --pin-first-count 1 --shuffle` |
-| `bunx tayk suno-audio-cleanup plan/apply` | Suno 個別音源の後処理を plan / apply。apply は元ファイルを backup して同名置換 | `bunx tayk suno-audio-cleanup plan <collection>` |
-| `bunx tayk suno-verify-playlist` | playlist 曲名 × suno-prompts.json `entry.title ?? entry.name` の突合（混入 / 生成漏れ / clip 不足を fail-loud 検出） | `bunx tayk suno-verify-playlist <collection> --titles-file titles.txt` |
+| `uv run yt-generate-master --loop N` | マスター生成時に全トラックを N 回繰り返して結合 | `uv run yt-generate-master --loop 3` |
+| `uv run yt-generate-master --target-duration MIN` | 目標尺 (分) 以上になる最小ループ回数を自動算出 | `uv run yt-generate-master --target-duration 150` |
+| `uv run yt-generate-master --no-loop` | skill-config の目標尺を無視して 1 パスで生成 | `uv run yt-generate-master --no-loop` |
+| `uv run yt-generate-master --bitrate RATE` | `audio.bitrate` より優先する出力 MP3 bitrate | `uv run yt-generate-master --bitrate 256k` |
+| `uv run yt-generate-master --crossfade-duration SEC` | `audio.crossfade_duration` より優先する acrossfade 秒数。`0` 以下は validation error | `uv run yt-generate-master --crossfade-duration 1.5` |
+| `uv run yt-generate-master --shuffle` | 連結前に MP3 リストをシャッフル（OS entropy で seed 自動生成、stdout に `[Shuffle] seed=<N>` を出力） | `uv run yt-generate-master --shuffle` |
+| `uv run yt-generate-master --shuffle-seed N` | シャッフル順を固定（`--shuffle` を暗黙有効化、再現性検証用） | `uv run yt-generate-master --shuffle-seed 42` |
+| `uv run yt-generate-master --pin-first <files...>` | 先頭固定する MP3 ファイル名を順番指定（`--shuffle` 併用時も pin の順序は保持） | `uv run yt-generate-master --pin-first 00-hook.mp3 --shuffle` |
+| `uv run yt-generate-master --pin-first-count N` | ソート済み先頭 N 件を固定（`--shuffle` 併用時は残り N+1〜末尾のみシャッフル） | `uv run yt-generate-master --pin-first-count 1 --shuffle` |
+| `uv run yt-suno-audio-cleanup plan/apply` | Suno 個別音源の後処理を plan / apply。apply は元ファイルを backup して同名置換 | `uv run yt-suno-audio-cleanup plan <collection>` |
+| `uv run yt-suno-verify-playlist` | playlist 曲名 × suno-prompts.json `entry.title ?? entry.name` の突合（混入 / 生成漏れ / clip 不足を fail-loud 検出） | `uv run yt-suno-verify-playlist <collection> --titles-file titles.txt` |
 | (skill-config) `pair_selection.mode` | 歌詞-aware 採用整理。歌詞ありならペア片方、歌詞なしなら両方採用 | `mode: auto` |
 | (skill-config) `pair_selection.min_song_sec` / `.max_song_sec` | 短すぎる / 長すぎる Suno 失敗生成を master から除外 | `min_song_sec: 45`, `max_song_sec: 300` |
 | (skill-config) `audio.target_duration_min` | CLI フラグ未指定時のデフォルト目標尺（分）。`config/skills/masterup.json` 優先、既存 `masterup.yaml` fallback で設定 | `target_duration_min: 120` |
 | (skill-config) `audio.shuffle` | CLI フラグ未指定時のデフォルトシャッフル設定 | `shuffle: true` |
 | (skill-config) `audio.shuffle_seed` | `audio.shuffle: true` 時のデフォルト seed（整数） | `shuffle_seed: 42` |
 | (skill-config) `audio.pin_first_count` | CLI フラグ未指定時のデフォルト先頭固定数（`0` = 固定なし） | `pin_first_count: 1` |
-| `bunx tayk fix-timestamps --dry-run` | テーマ別タイムスタンプの差分を表示（書き込みなし） | `bunx tayk fix-timestamps --dry-run` |
-| `bunx tayk fix-timestamps` | `descriptions.md` の Complete Collection タイムスタンプを実音声構成に合わせて修正 | `bunx tayk fix-timestamps` |
-| `bunx tayk fix-timestamps --only <substr>` | 対象コレクションを部分一致で絞り込み | `bunx tayk fix-timestamps --only empty-gallery` |
 
-`bunx tayk generate-master` の値は CLI フラグ > `config/skills/masterup.json` > `config/skills/masterup.yaml` > 組み込み default の順で解決される。組み込み default の `audio.bitrate` / `audio.crossfade_duration` は同梱 `config.default.yaml` と同期テストで固定する。`--crossfade-duration` / `audio.crossfade_duration` は 0 より大きい数値でなければならない。
+`uv run yt-generate-master` の値は CLI フラグ > `config/skills/masterup.json` > `config/skills/masterup.yaml` > 組み込み default の順で解決される。組み込み default の `audio.bitrate` / `audio.crossfade_duration` は同梱 `config.default.yaml` と同期テストで固定する。`--crossfade-duration` / `audio.crossfade_duration` は 0 より大きい数値でなければならない。
 
 ## Suno 依存の脆弱性と復旧手段
 
@@ -109,14 +124,14 @@ Lyria で音源を生成するチャンネルでは `/lyria` が `01-master/mast
 2. **Step 3 で 403 / 404 が連発** → CDN URL パターン変更を疑う。1 曲を手動で Suno UI からダウンロードして MIME / URL を確認し、`suno_download.cdn_url_template` の更新で吸収できるか判定する。吸収不可なら下記フォールバックへ。
 3. いずれの場合も **silent な続行は禁止**（不完全な master.mp3 を生成しない）。ユーザーへ「Suno 経路が壊れた可能性が高い。fallback 運用に切替推奨」と明示報告し、停止する。
 
-### フォールバック運用（手動ダウンロード → `bunx tayk generate-master` 直叩き）
+### フォールバック運用（手動ダウンロード → `uv run yt-generate-master` 直叩き）
 
-`/masterup` の Step 1 / Step 5 / Step 5.5 / Step 5.7 / Step 6 / 完了時の更新は MP3 が `02-Individual-music/` に揃っていれば成立するため、Step 2 / Step 3 を **手動で代替**することで運用継続できる:
+`/masterup` の Step 1 / Step 5 / Step 5.5 / Step 6 / 完了時の更新は MP3 が `02-Individual-music/` に揃っていれば成立するため、Step 2 / Step 3 を **手動で代替**することで運用継続できる:
 
 1. Suno UI から曲を 1 つずつ MP3 ダウンロード（公式に提供されている UI 経路。サブスク権利範囲内）
 2. アクティブコレクションの `02-Individual-music/` に配置し、ファイル名を連番 + タイトルで揃える（例: `01-pattern-a-arrival.mp3`）
-3. `bunx tayk generate-master`（または `--target-duration` / `--shuffle` などのオプション付き）を **直接実行**
-4. 必要に応じて `bunx tayk finalize-master`（雨音レイヤー）→ `bunx tayk fix-timestamps`（タイムスタンプ整合）→ Step 6 の `rsync` 同期を **手動で順番に実行**
+3. `uv run yt-generate-master`（または `--target-duration` / `--shuffle` などのオプション付き）を **直接実行**
+4. 必要に応じて `uv run yt-finalize-master`（雨音レイヤー）→ Step 6 の `rsync` 同期を **手動で順番に実行**
 5. `workflow-state.json` の `assets.raw_master`（マスターファイル名）/ `updated_at` を手動更新（または `/masterup` の「完了時の更新」を別途呼ぶ）
 
 このフォールバックは **`/masterup` が壊れていても master.mp3 を生成できる最小経路**であり、Suno 公式 API 公開までの暫定運用として機能する。
@@ -142,7 +157,7 @@ Lyria で音源を生成するチャンネルでは `/lyria` が `01-master/mast
 $ARGUMENTS
 ```
 
-- 第1引数: SunoAI プレイリストURL（suno-helper で DL 済みの場合は省略可）
+- 第1引数: SunoAI プレイリストURL（省略可）。`02-Individual-music/` に音源が揃っていれば URL なしで完走できる（Step 2-3 はスキップ）。**URL 未指定を理由に「raw master 生成には playlist URL が必要です。URL を教えてください」と案内して停止するのは誤り** — Step 1.6 の title list 解決順序（第1引数 → `workflow-state.json` の保存済み URL → title list 提示 / 混入込み続行の明示確認）に従う
 
 ### 前提条件
 
@@ -191,16 +206,22 @@ print(f'pattern_count={pattern_count} expected={expected} actual={actual}')
 
 > **Step 5 前の共通ゲート**: この突合は Step 2 fallback 専用ではない。`02-Individual-music/` に音源があり Step 2-3 をスキップする primary path でも、Step 5 に進む前に必ず完了させる。
 
-playlist 曲タイトル一覧を `bunx tayk suno-verify-playlist` に渡し、`20-documentation/suno-prompts.json` の `entry.title ?? entry.name` と突合する。
+playlist 曲タイトル一覧を `uv run yt-suno-verify-playlist` に渡し、`20-documentation/suno-prompts.json` の `entry.title ?? entry.name` と突合する。
 
 ```bash
 # titles.txt: Suno playlist URL の WebFetch 結果、またはユーザー提示の曲タイトルを 1 行 1 曲で保存
-bunx tayk suno-verify-playlist <collection-path> --titles-file titles.txt
+uv run yt-suno-verify-playlist <collection-path> --titles-file titles.txt
 ```
 
-title list の取得元:
-- primary path（suno-helper DL 済み）: `workflow-state.json::planning.music.suno_playlist_url`（またはユーザーが第1引数で渡した playlist URL）を WebFetch して title list を作る。URL が無い、または WebFetch で全 title list を取得できない場合は検証不能として停止し、ユーザーに title list の提示を求める
-- fallback path: Step 2 の WebFetch 結果から title list を作る
+title list の取得元（primary path = suno-helper DL 済みでは以下の順で解決する。playlist URL は title list を得る手段の 1 つであって必須入力ではなく、**「raw master 生成には URL が必要」と案内して URL の提示を待つのは誤り**）:
+
+1. ユーザーが第1引数で playlist URL を渡している → その URL を WebFetch して title list を作る
+2. 第1引数が無い → `workflow-state.json::planning.music.suno_playlist_url` を確認し、保存済み URL があれば **ユーザーへ URL を再質問せず** その URL を WebFetch して title list を作る
+3. URL がどこにも無い、または WebFetch で全 title list を取得できない → 検証不能としてここで一旦停止するが、URL の提示を求めるのではなく、ユーザーへ次の 2 択を提示して分岐する（Claude Code では AskUserQuestion、非対応環境ではテキスト提示 + 明示応答待ち）:
+   - **(a) title list を提示する**: playlist の曲タイトルを 1 行 1 曲で提示してもらい、`titles.txt` に保存して `uv run yt-suno-verify-playlist` の突合を実行する
+   - **(b) 混入込みで続行する（明示指示）**: 突合を経ずに続行する。混入・生成漏れを機械検出できないこと（世界観不整合・メタデータずれのリスク）を報告した上で、**ユーザーが明示的に続行を指示した場合のみ** Step 2-3 をスキップして以降の Step（4.5 / 5）へ進む
+
+fallback path（Step 2-3 で DL する場合）は Step 2 の WebFetch 結果から title list を作る。
 
 判定:
 - **unknown（どの entry にも一致しない曲）**: 別コレクション由来の混入。playlist から除外するまで Step 5 に進まない
@@ -224,13 +245,13 @@ title list の取得元:
    - WebFetch 結果から `len(songs)` を数え、ステップ 2 で取得した「プレイリスト総曲数」と突合する
    - **不一致なら処理を中断**し、ユーザーへ次のメッセージで報告する:
      > ⚠️ プレイリスト総曲数 (N) と取得件数 (M) が一致しません。WebFetch は suno.com のサーバー描画分（50 曲まで）しか見えないため、51 曲目以降は遅延読み込みで取りこぼされます。
-     > 対処: (a) プレイリストを 50 曲以下に分割して再実行 / (b) 全件を手動で `02-Individual-music/` に揃えてから `bunx tayk generate-master` を直接実行
+     > 対処: (a) プレイリストを 50 曲以下に分割して再実行 / (b) 全件を手動で `02-Individual-music/` に揃えてから `uv run yt-generate-master` を直接実行
    - 総曲数のメタ表記が WebFetch から取得できなかった場合も同様に中断し、ユーザーへ「件数突合不能のため処理を停止」と報告する（silent な続行を禁止）
    - **総曲数 ≤ 50 で件数が一致した場合のみ Step 3 へ進む**
 4. WebFetch の結果から曲リストをパースして Step 3 に渡す
 5. Step 1.6 の突合ゲートが未実行なら、この曲リストで `yt-suno-verify-playlist` を実行してから Step 3 に進む
 
-**取得手段のフォールバック方針**: WebFetch は suno.com のサーバー描画分（上限 50 件）しか拾えないため、本 skill は「50 曲以下のプレイリスト」を前提運用とする。50 曲超のプレイリストは現状 50 曲単位に分割して個別実行するか、手動で `02-Individual-music/` に MP3 を揃えてから `bunx tayk generate-master` を直接実行するワークフローへ切り替える（内部 API / 公式 API への移行は別 issue）。
+**取得手段のフォールバック方針**: WebFetch は suno.com のサーバー描画分（上限 50 件）しか拾えないため、本 skill は「50 曲以下のプレイリスト」を前提運用とする。50 曲超のプレイリストは現状 50 曲単位に分割して個別実行するか、手動で `02-Individual-music/` に MP3 を揃えてから `uv run yt-generate-master` を直接実行するワークフローへ切り替える（内部 API / 公式 API への移行は別 issue）。
 
 ### Step 3: MP3 ダウンロード（CDN curl）(DEPRECATED -- fallback only)
 
@@ -372,12 +393,12 @@ fi
 
 ### Step 4.5: Suno clip 採用整理（歌詞-aware + 尺フィルタ）
 
-`bunx tayk generate-master` の直前に `bunx tayk suno-select-tracks` を実行し、`02-Individual-music/` を master 入力として安全な状態に整理する。
+`uv run yt-generate-master` の直前に `uv run yt-suno-select-tracks` を実行し、`02-Individual-music/` を master 入力として安全な状態に整理する。
 
 本実行でファイル移動・削除が発生する前に、必ず dry-run で `pair_selection.min_song_sec` 未満の候補を確認する:
 
 ```bash
-bunx tayk suno-select-tracks --dry-run <collection-path>
+uv run yt-suno-select-tracks --dry-run <collection-path>
 ```
 
 dry-run stdout の `[dropped_under_min]` セクションに 1 件以上ある場合は、各行の `source=<filename>` / `duration=<sec>s` / `min_song_sec=<sec>s` をユーザーへ提示し、続行可否を確認する。Claude Code では AskUserQuestion で「続行する」「続行しない」の 2 択を出す。AskUserQuestion 非対応環境（Codex 等）では、同じ情報をテキストで提示し、ユーザーの明示的な承認発言を待つ。
@@ -387,7 +408,7 @@ dry-run stdout の `[dropped_under_min]` セクションに 1 件以上ある場
 - `[dropped_under_min]` に候補が無い場合: 確認プロンプトを出さず、下記の本実行へ進む。`pair_selection.max_song_sec` 超過だけの候補では、この確認プロンプトを出さない
 
 ```bash
-bunx tayk suno-select-tracks <collection-path>
+uv run yt-suno-select-tracks <collection-path>
 ```
 
 この CLI は `20-documentation/suno-prompts.json` と `02-Individual-music/` の音源を読み、`pair_selection.*` / `stock.*` 設定に従って以下を実行する:
@@ -406,14 +427,14 @@ bunx tayk suno-select-tracks <collection-path>
    - winner 選定は `pair_selection.strategy: random`。seed は `pair_selection.random_seed`、未指定なら自動生成して `01-master/.selection.log` に記録する
 3. **歌詞なし（instrumental / lyrics なし）**:
    - 同じ prompt から生成された 2 clip は両方採用する
-   - 尺フィルタで落ちた clip だけ除外し、残った clip は `01a-...` / `01b-...` のまま `bunx tayk generate-master` に渡す
+   - 尺フィルタで落ちた clip だけ除外し、残った clip は `01a-...` / `01b-...` のまま `uv run yt-generate-master` に渡す
 
 `lyrics` が `[Instrumental]` / `[Extended Outro]` などタグだけの場合は歌詞なしとして扱う。選別ログは `pair_selection.selection_log_path`（既定 `01-master/.selection.log`）に残す。
 
 **max_song_sec 超過だけで全落ちした場合の復旧**:
 
 ```bash
-bunx tayk suno-select-tracks <collection-path> --allow-best-effort-over-max
+uv run yt-suno-select-tracks <collection-path> --allow-best-effort-over-max
 ```
 
 このフラグは、ある prompt の全候補が `pair_selection.max_song_sec` 超過だけで落ちた場合に限り、最短の候補を 1 曲だけ警告付きで例外採用する。短すぎる音源（`min_song_sec` 未満）や probe 失敗は壊れた生成として引き続き fail-loud。例外採用した候補は `01-master/.selection.log` の `[exceptions_over_limit]` と `workflow-state.json::music_pair_selection.exceptions_over_limit` に、対象ファイル・duration・理由付きで記録される。
@@ -424,13 +445,13 @@ bunx tayk suno-select-tracks <collection-path> --allow-best-effort-over-max
 - `stock.dir` はチャンネルルートの `assets/stock/` 配下の相対パスのみ許可する。既定は `assets/stock/music/b-side/`
 - `stock.filename_template` の placeholder は `collection_slug` / `song_id` / `title_slug` / `ext` のみ。生成ファイル名は basename のみ許可する
 - `stock.on_duplicate` は `skip` / `overwrite` / `fail` のみ。`fail` と不正設定はファイル移動・削除・rename・log 書き込み前に停止する
-- 対応音声拡張子（`.mp3` / `.m4a` / `.wav`）で命名規則に合わないファイルが `02-Individual-music/` にある場合は、後段 `bunx tayk generate-master` への混入防止のため fail-loud
+- 対応音声拡張子（`.mp3` / `.m4a` / `.wav`）で命名規則に合わないファイルが `02-Individual-music/` にある場合は、後段 `uv run yt-generate-master` への混入防止のため fail-loud
 - 全検証が通るまでファイル移動・削除・rename・log 書き込みは行わない。非 0 終了時は入力音源を再実行可能な状態に残す
 
 **dry-run**:
 
 ```bash
-bunx tayk suno-select-tracks <collection-path> --dry-run
+uv run yt-suno-select-tracks <collection-path> --dry-run
 ```
 
 ファイル移動なしで winner / loser / 尺外除外の plan を stdout に出す。`[dropped_under_min]` には `pair_selection.min_song_sec` 未満で除外される候補だけが、ファイル名・duration・設定中の `min_song_sec` 付きで表示される。
@@ -441,8 +462,8 @@ bunx tayk suno-select-tracks <collection-path> --dry-run
 - Step 3 の検証で `failed` 配列が空でない（サイズ異常・再生時間異常・Content-Type 不正）
 - 期待ファイル突合チェックで `missing` 配列が空でない
 - Step 2 の件数突合で不一致が検出されている
-- Step 1.6 の `bunx tayk suno-verify-playlist` が未実行、検証不能、または非 0 終了している（混入 / 生成漏れ / clip 不足。ユーザーが混入込み続行を明示指示した場合を除く）
-- Step 4.5 の `bunx tayk suno-select-tracks` が非 0 終了している（尺フィルタ後の採用候補 0 件、stock 移動失敗など）
+- Step 1.6 の `uv run yt-suno-verify-playlist` が未実行、検証不能、または非 0 終了している（混入 / 生成漏れ / clip 不足。ユーザーが混入込み続行を明示指示した場合を除く）
+- Step 4.5 の `uv run yt-suno-select-tracks` が非 0 終了している（尺フィルタ後の採用候補 0 件、stock 移動失敗など）
 
 検証失敗時は Step 4 / 4.5 のレポートを提示し、ユーザーに手動修正（再ダウンロード / Suno UI からの手動取得 / `/suno-helper` 追補生成）を促してから再実行する。
 
@@ -451,8 +472,8 @@ bunx tayk suno-select-tracks <collection-path> --dry-run
 `post_processing.suno_audio_cleanup.enabled: true` のチャンネルでは、マスター結合前に `02-Individual-music/` の各 Suno 音源へ ffmpeg 後処理を適用する:
 
 ```bash
-bunx tayk suno-audio-cleanup plan <collection-path>   # まず対象と ffmpeg filter を確認
-bunx tayk suno-audio-cleanup apply <collection-path>  # 元ファイルを originals-pre-cleanup/ に退避して同名置換
+uv run yt-suno-audio-cleanup plan <collection-path>   # まず対象と ffmpeg filter を確認
+uv run yt-suno-audio-cleanup apply <collection-path>  # 元ファイルを originals-pre-cleanup/ に退避して同名置換
 ```
 
 適用内容:
@@ -466,19 +487,21 @@ bunx tayk suno-audio-cleanup apply <collection-path>  # 元ファイルを origi
 
 `enabled: false`（既定）の場合は何もしない。ユーザーが単発で試したい場合は `--force` を付けて `plan/apply` できる。既に backup があるファイルは二重処理を避けるため skip される（再処理する場合も `--force`）。
 
-ダウンロード完了後、`bunx tayk generate-master` CLI でマスター音源を自動生成:
+#### Step 5 本体: マスター結合の実行
+
+ダウンロード完了後、`uv run yt-generate-master` CLI でマスター音源を自動生成:
 
 ```bash
-bunx tayk generate-master                          # CWD がコレクションディレクトリのとき
-bunx tayk generate-master <collection-path>        # 明示指定
-bunx tayk generate-master --loop 3                 # 全トラックを 3 回繰り返して結合
-bunx tayk generate-master --target-duration 150    # 150 分以上になる最小ループ回数を自動算出
-bunx tayk generate-master --bitrate 256k           # skill-config の audio.bitrate より優先
-bunx tayk generate-master --crossfade-duration 1.5 # skill-config の audio.crossfade_duration より優先
-bunx tayk generate-master --shuffle                # ループ展開前にトラック順をランダム化
-bunx tayk generate-master --shuffle-seed 42        # 再現性 seed 指定（--shuffle を暗黙有効化）
-bunx tayk generate-master --pin-first 00-hook.mp3 --shuffle           # 指定 1 曲を先頭固定 + 残りシャッフル
-bunx tayk generate-master --pin-first-count 1 --shuffle               # ソート済み先頭 1 件を固定 + 残りシャッフル
+uv run yt-generate-master                          # CWD がコレクションディレクトリのとき
+uv run yt-generate-master <collection-path>        # 明示指定
+uv run yt-generate-master --loop 3                 # 全トラックを 3 回繰り返して結合
+uv run yt-generate-master --target-duration 150    # 150 分以上になる最小ループ回数を自動算出
+uv run yt-generate-master --bitrate 256k           # skill-config の audio.bitrate より優先
+uv run yt-generate-master --crossfade-duration 1.5 # skill-config の audio.crossfade_duration より優先
+uv run yt-generate-master --shuffle                # ループ展開前にトラック順をランダム化
+uv run yt-generate-master --shuffle-seed 42        # 再現性 seed 指定（--shuffle を暗黙有効化）
+uv run yt-generate-master --pin-first 00-hook.mp3 --shuffle           # 指定 1 曲を先頭固定 + 残りシャッフル
+uv run yt-generate-master --pin-first-count 1 --shuffle               # ソート済み先頭 1 件を固定 + 残りシャッフル
 ```
 
 `02-Individual-music/` のオーディオファイル（MP3 / M4A / WAV）を自動検出し、skill-config の `audio.crossfade_duration` / `audio.bitrate` でクロスフェード結合します。CLI の `--crossfade-duration` / `--bitrate` は skill-config より優先し、`--crossfade-duration` が 0 以下なら validation error で停止します。metadata_generator のタイムスタンプ計算と同じ設定値を参照するため、実音声と description のタイムスタンプが常に一致します。suno-helper の DL フォーマット設定（`sunoDownloadFormat`）により入力形式が MP3 以外になる場合があるため、拡張子で判別する。
@@ -495,15 +518,15 @@ bunx tayk generate-master --pin-first-count 1 --shuffle               # ソー�
 `branding/<dirname>/<glob>` 配下に該当ファイルを持つチャンネルでは、マスター生成後に環境音 (雨音など) をレイヤーする:
 
 ```bash
-bunx tayk finalize-master                       # CWD がコレクションディレクトリ
-bunx tayk finalize-master <collection-path>     # 明示指定
+uv run yt-finalize-master                       # CWD がコレクションディレクトリ
+uv run yt-finalize-master <collection-path>     # 明示指定
 ```
 
 既定では `branding/rain_layers/rain_*.wav` を探索（既存 v5.5.0 互換）。`branding/rain_layers/` ディレクトリが無い／`rain_*.wav` が 0 件のチャンネルでは何もせず exit 0（pass-through）。`master.mp3` は `master.tmp.mp3` 経由 atomic rename で in-place 上書きされる（pass2 失敗時は元 master が保護される）。
 
 #### skill-config 設定マトリクス (`audio.finalize.*`)
 
-`bunx tayk finalize-master` の音響パイプラインは全項目を skill-config から注入できる（#512）。
+`uv run yt-finalize-master` の音響パイプラインは全項目を skill-config から注入できる（#512）。
 すべて任意キーで、未指定時は組み込みデフォルトが既存 v5.5.0 と同じ挙動を再現する。
 
 | キー | 既定 | 説明 |
@@ -571,12 +594,12 @@ audio:
 
 ### Step 5.6: 雨レイヤー後処理（config 駆動 / opt-in）
 
-`bunx tayk finalize-master` が master.mp3 を **loudnorm 二段で in-place 上書き**するのに対し、`bunx tayk apply-rain-layers` は raw master と `branding/rain_layers/*.wav` を **amix のみ**で合成し**別ファイル**（既定 `01-master/master-rain.wav`）に書き出す軽い後処理 CLI。後段で外部 DAW のミキシング+マスタリングを挟む運用（raw master を保持したまま雨レイヤー付きバージョンを並行管理したい場合）向け。
+`uv run yt-finalize-master` が master.mp3 を **loudnorm 二段で in-place 上書き**するのに対し、`uv run yt-apply-rain-layers` は raw master と `branding/rain_layers/*.wav` を **amix のみ**で合成し**別ファイル**（既定 `01-master/master-rain.wav`）に書き出す軽い後処理 CLI。後段で外部 DAW のミキシング+マスタリングを挟む運用（raw master を保持したまま雨レイヤー付きバージョンを並行管理したい場合）向け。
 
 ```bash
-bunx tayk apply-rain-layers                       # CWD がコレクションディレクトリ
-bunx tayk apply-rain-layers <collection-path>     # 明示指定
-bunx tayk apply-rain-layers --dry-run             # ffmpeg コマンドを表示するだけで実行しない
+uv run yt-apply-rain-layers                       # CWD がコレクションディレクトリ
+uv run yt-apply-rain-layers <collection-path>     # 明示指定
+uv run yt-apply-rain-layers --dry-run             # ffmpeg コマンドを表示するだけで実行しない
 ```
 
 挙動:
@@ -586,31 +609,7 @@ bunx tayk apply-rain-layers --dry-run             # ffmpeg コマンドを表示
 - `enabled: true` + WAV が在る → ffmpeg で各レイヤーを `-stream_loop -1` で master 尺までループ → `volume={volume_db}dB` で減衰 → `amix=duration=first:normalize=0` で master と合成 → `pcm_s16le` / `44100Hz` / stereo の WAV を出力
 - 出力成功時に `workflow-state.json::assets.raw_master` を `output_name` で上書き（後段の `/wf-next` などが新出力を参照するため）
 
-`bunx tayk finalize-master`（`rain_layer:` namespace）と `bunx tayk apply-rain-layers`（`post_processing.rain_layers:` namespace）は**独立した opt-in**。両方有効化すると master.mp3 への loudnorm 上書きと master-rain.wav の別ファイル出力が両方走るので、片方だけ使う運用を推奨する。
-
-### Step 5.7: テーマ別タイムスタンプ整合性チェック・修正
-
-マスター音源の構成（パターン別 MP3 ファイル順 / クロスフェード長）と `descriptions.md` の Complete Collection タイムスタンプが一致しているかを `bunx tayk fix-timestamps` で検証・修正する。
-
-```bash
-bunx tayk fix-timestamps --dry-run             # まず差分を確認
-bunx tayk fix-timestamps                        # 修正を適用
-bunx tayk fix-timestamps --only <substr>        # 特定コレクションのみ対象（カンマ区切り可）
-```
-
-`--dry-run` で出力される新タイムスタンプと既存 `descriptions.md` を見比べ、差分があれば `--dry-run` を外して書き込む。
-
-**no-op の条件**:
-
-- 対象コレクションが CLI 内部の `TARGET_COLLECTIONS` リストに含まれない場合 → 何も処理されず正常終了
-- `suno-prompts.md` / `02-Individual-music/` / `descriptions.md` のいずれかが欠けるコレクション → `skip (missing files)` を出して継続
-- 既に正しいタイムスタンプが書かれている場合は再書き込みされるが差分は 0（実害なし）
-
-**エラー時の挙動**: `process()` 内の例外（パターン解析失敗・コードフェンス検出失敗など）はコレクション単位で捕捉され `❌ <collection>: <error>` を出力した上で次のコレクションへ進む。**ユーザーへ通知し、原因（pattern letter 不一致 / fence 未検出など）を `20-documentation/` の元データを直して再実行すること**。Step 6 のコピーへ進む前に必ず修正を完了する。
-
-**CLI 単体実行は引き続き残す**: バッチ補修や CI から呼ぶ用途では `/masterup` を経由せず `bunx tayk fix-timestamps` を直接実行できる（`pyproject.toml` の `[project.scripts]` に登録されたまま）。
-
-**この処理は常にマスター生成（および雨音レイヤー）完了後、ワークツリーコピー前に自動実行する。**
+`uv run yt-finalize-master`（`rain_layer:` namespace）と `uv run yt-apply-rain-layers`（`post_processing.rain_layers:` namespace）は**独立した opt-in**。両方有効化すると master.mp3 への loudnorm 上書きと master-rain.wav の別ファイル出力が両方走るので、片方だけ使う運用を推奨する。
 
 ### Step 6: ワークツリー実行時のメインへのコピー
 
@@ -659,12 +658,12 @@ fi
 
 ## 長時間処理の取り扱い
 
-`bunx tayk generate-master`（ffmpeg クロスフェード結合）は **30 秒〜2 分** 程度かかる。**必ず Bash ツールを `run_in_background=true` で起動する**。これによりユーザーは処理中も同じセッションで質問できる（Claude Code は完了時に自動でメッセージ通知するため、`sleep` ループや `until` での自前ポーリングは禁止）。
+`uv run yt-generate-master`（ffmpeg クロスフェード結合）は **30 秒〜2 分** 程度かかる。**必ず Bash ツールを `run_in_background=true` で起動する**。これによりユーザーは処理中も同じセッションで質問できる（Claude Code は完了時に自動でメッセージ通知するため、`sleep` ループや `until` での自前ポーリングは禁止）。Codex など `run_in_background` 非対応の実行環境では、同コマンドを `nohup ... > <log> 2>&1 &` で background 起動し、完了はログ末尾で確認する読み替えとする。
 
 spawn 例:
 
 ```bash
-bunx tayk generate-master > /tmp/masterup-$(date +%s).log 2>&1
+uv run yt-generate-master > /tmp/masterup-$(date +%s).log 2>&1
 ```
 
 これを `Bash run_in_background=true` で投げ、spawn 直後に次のメッセージを返す:

@@ -7,6 +7,10 @@ description: "Use when コミュニティ投稿テキスト生成から Studio �
 
 `config/channel/community.json` の固定テンプレを展開し、対象コレクションの `20-documentation/community-post.txt` に保存、クリップボードへコピー、YouTube Studio のコミュニティ投稿作成ページを開きます。動画添付と投稿ボタン押下はユーザーが Studio 上で手動実行します。
 
+## 完了条件
+
+Step 6 のユーザー案内（クリップボードコピー済み + Studio での貼り付け・添付・投稿手順）を提示した時点で完了。実際の投稿はユーザーの Studio 手動操作であり、完了条件に含まない。`pbcopy` / `open` が失敗した場合も、stdout フォールバック（テンプレ本文と Studio URL の表示）まで到達すれば完了扱いとする。
+
 ## 設定読み込みゲート
 
 前提確認や Step 1 に入る前に、以下を必ず Read（Codex では同等のファイル閲覧）で開く。SKILL.md の説明や記憶から設定値を推測しない。
@@ -16,13 +20,20 @@ description: "Use when コミュニティ投稿テキスト生成から Studio �
 
 読み込み後は `youtube_automation.utils.skill_config.load_skill_config("community-post")` と同じ順序で default と任意 override を確認する。ただし、この skill の `config.default.yaml` は既存の skill-local raw JSON 例外を明示するためのプレースホルダであり、投稿本文・Studio URL の実データには使わない。実データは必ず `config/channel/community.json` を読む。存在しない override は未設定として扱い、勝手に作成しない。
 
-## 制約・前提
+## 前提
+
+以下を確認し、満たさなければ案内して停止する:
+
+- `config/channel/community.json` が存在すること。存在しない場合は雛形 `examples/channel_config.example/community.example.json` を案内してエラー終了する（Step 2 参照）
+- 引数なしの自動検出モードでは、`collections/live/` に公開済みコレクション（`YYYYMMDD-*`）が 1 件以上存在すること。存在しない場合は先に `/video-upload` の実行を案内して停止する
+- macOS であること（`pbcopy` / `open` を使用）。非 macOS では stdout フォールバックで運用継続する
+
+## 制約
 
 - **macOS 専用**: `pbcopy` / `open` を使用。cross-platform 化は YAGNI で見送り（follow-up 候補）。失敗時は stdout フォールバックで運用継続できるようにする。
 - **YouTube Data API にコミュニティ投稿作成エンドポイントは存在しない**: テキスト準備と Studio 起動までを自動化し、添付・投稿は Studio 上で手動。
 - **完全固定テンプレ運用**: バリエーション / 多言語 / Studio 自動入力 / 動画 URL 埋め込みは Non-goals。テンプレ本文に変数展開は行わない（ブランドボイスの反復刷り込みが狙い）。
 - **設定アクセス**: 本スキルでは `config/channel/community.json` を skill-local raw JSON 例外として `python3 -c "import json; ..."` で直接読む。`utils.config.load_config()` は現時点で `community` section を持たないため、共通 loader へ統合するかは別タスクで判断する。`.claude/skills/community-post/config.default.yaml` と `config/skills/community-post.yaml` は gate で Read するが、`template` / `studio_url` の fallback 元としては使わない。
-- `config/channel/community.json` が存在すること。雛形は `examples/channel_config.example/community.example.json`。
 
 ## When to Use
 

@@ -11,6 +11,14 @@ automation リポジトリの GitHub Release (`ext-v*` タグ) に添付され�
 - **suno-helper** — Suno UI 上で曲の連続生成 + playlist 追加を自動化
 - **distrokid-helper** — DistroKid 登録フォームへの自動入力
 
+## 前提
+
+以下を確認し、満たさなければ代替手段を案内する:
+
+- `gh` CLI がインストール済みで `gh auth login` による認証が完了していること（リポジトリがプライベートのため）。未インストール / 未認証の場合は GitHub Release ページ（`https://github.com/daiki-beppu/youtube-automation/releases`）からの手動ダウンロードを案内する
+- Chrome がインストール済みで、user が `chrome://extensions` のデベロッパーモードを操作できること（Load unpacked / リロードは user の手動操作）
+- automation リポジトリの GitHub Release に `ext-v*` タグのリリースが存在すること。1 件も無ければ拡張が未リリースであると報告して停止する
+
 ## When to Use
 
 - Chrome 拡張を初めてインストールするとき
@@ -19,10 +27,20 @@ automation リポジトリの GitHub Release (`ext-v*` タグ) に添付され�
 
 ## Instructions
 
+### Step 0: upstream リポジトリの解決
+
+以降の `gh` コマンドが参照する automation リポジトリ（`<owner>/<repo>`）は、導入済みパッケージの `automation_update_refs.UPSTREAM_REPO`（official upstream の単一ソース。既定: `daiki-beppu/youtube-automation`）から導出する。fork 運用でも自動で fork 側の upstream を参照できる:
+
+```bash
+UPSTREAM_REPO="$(uv run python -c 'from youtube_automation.cli.automation_update_refs import UPSTREAM_REPO; print(UPSTREAM_REPO)')"
+```
+
+Bash 呼び出し間でシェル変数が保持されない環境では、この導出行を後続の各コマンドと同一の Bash 呼び出し内で先頭に付けて実行する。
+
 ### Step 1: 最新リリースの確認
 
 ```bash
-gh release view --repo daiki-beppu/youtube-automation $(gh release list --repo daiki-beppu/youtube-automation --limit 10 --json tagName --jq '[.[] | select(.tagName | startswith("ext-v"))][0].tagName') --json tagName,assets --jq '{tag:.tagName, assets:[.assets[] | {name, url:.url}]}'
+gh release view --repo "$UPSTREAM_REPO" $(gh release list --repo "$UPSTREAM_REPO" --limit 10 --json tagName --jq '[.[] | select(.tagName | startswith("ext-v"))][0].tagName') --json tagName,assets --jq '{tag:.tagName, assets:[.assets[] | {name, url:.url}]}'
 ```
 
 user に最新バージョンと含まれる拡張を提示する。
@@ -40,10 +58,10 @@ Chrome で拡張がすでにインストール済みか user に確認する:
 
 ```bash
 # suno-helper の場合
-gh release download --repo daiki-beppu/youtube-automation <tag> --pattern 'suno-helper-*.zip' --dir ~/Downloads
+gh release download --repo "$UPSTREAM_REPO" <tag> --pattern 'suno-helper-*.zip' --dir ~/Downloads
 
 # distrokid-helper の場合
-gh release download --repo daiki-beppu/youtube-automation <tag> --pattern 'distrokid-helper-*.zip' --dir ~/Downloads
+gh release download --repo "$UPSTREAM_REPO" <tag> --pattern 'distrokid-helper-*.zip' --dir ~/Downloads
 ```
 
 2. zip を展開する:
@@ -69,7 +87,7 @@ mkdir -p ~/chrome-extensions/distrokid-helper && cd ~/chrome-extensions/distroki
 1. 新しい zip をダウンロードする:
 
 ```bash
-gh release download --repo daiki-beppu/youtube-automation <tag> --pattern '<name>-*.zip' --dir ~/Downloads
+gh release download --repo "$UPSTREAM_REPO" <tag> --pattern '<name>-*.zip' --dir ~/Downloads
 ```
 
 2. 既存フォルダを置き換える:
@@ -96,5 +114,4 @@ cd ~/chrome-extensions/distrokid-helper && rm -rf * && unzip -o ~/Downloads/dist
 ## Notes
 
 - 展開先は `~/chrome-extensions/<name>/` を推奨するが、user が別の場所を希望すればそれに従う
-- `gh` CLI が未インストールの場合は、GitHub Release ページ (`https://github.com/daiki-beppu/youtube-automation/releases`) から手動ダウンロードを案内する
-- リポジトリがプライベートの場合、`gh auth login` で認証済みであることが前提
+- `gh` CLI 未インストール / 未認証時の手動ダウンロード fallback は冒頭「## 前提」を単一ソースとする（本セクションに重複記載しない）

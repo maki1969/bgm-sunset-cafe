@@ -8,7 +8,11 @@ description: "Use when テキストなし main.png/jpg から Veo でループ�
 Veo 3.1 API を使い、コレクションのテキストなし `main.png/jpg` から 8秒のシームレスループ動画を生成します。
 生成された `loop.mp4` は `generate_videos.sh` が自動検出し、静止画の代わりに動画背景として使用します。
 
-`thumbnail.jpg` は YouTube アップロード用のテキスト付きサムネイルであり、`/loop-video` の入力には使わない。`/thumbnail` で承認済み `thumbnail.jpg` から AI 再生成したテキストなし `main.png` または `main.jpg` を入力にする。
+`thumbnail.jpg` は YouTube アップロード用のテキスト付きサムネイルであり、`/loop-video` の入力には使わない。`/thumbnail` で先に生成・承認したテキストなし `main.png` または `main.jpg` を入力にする。
+
+## 完了条件
+
+`10-assets/loop.mp4` が生成され、ユーザーの品質確認（「ステップ」5-6）を通過したとき完了とする。継ぎ目補正が必要になった場合は、`--smooth` 適用後の `loop.mp4` をユーザーが確認するまでを完了条件に含める。
 
 ## 設定読み込みゲート
 
@@ -80,15 +84,14 @@ $ARGUMENTS
 
 ### 前提条件
 
-- `10-assets/main.png` または `main.jpg` が存在すること（`/thumbnail` で承認済み `thumbnail.jpg` から AI 再生成したテキストなし動画背景）
+- `10-assets/main.png` または `main.jpg` が存在すること（`/thumbnail` で先に生成・承認したテキストなし動画背景）
 - `10-assets/thumbnail.jpg` ではなく、テキストなし `main.png/jpg` を入力にすること
 - Vertex AI ADC が初期化されていること (`gcloud auth application-default login` + `set-quota-project`)。project_id は ADC quota project から自動解決される（`GOOGLE_CLOUD_PROJECT` は任意で上書き可）。region は `generate_loop_video.py` 側で `us-central1` を明示固定するため `GOOGLE_CLOUD_LOCATION` は不要
-- `gcloud auth application-default login` で ADC が取得済みであること
 
 ### ステップ
 
 1. **有効/無効確認**: `config/skills/loop-video.yaml::enabled` を確認。`false` なら Veo を実行せず、`main.png/jpg` の静止画背景運用として終了する
-2. **対象確認**: `10-assets/` にテキストなし `main.png` or `main.jpg` があることを確認。文字入り `thumbnail.jpg` しか無い場合は `/thumbnail` に戻ってテキストなし版を再生成する
+2. **対象確認**: `10-assets/` にテキストなし `main.png` or `main.jpg` があることを確認。文字入り `thumbnail.jpg` しか無い場合は `/thumbnail` に戻って textless 背景を生成・承認する
 3. **プロンプト検討**: シーンに応じた自然な動きを指定
    - デフォルトプロンプトは skill-config (`config/skills/loop-video.yaml` または `.claude/skills/loop-video/config.default.yaml`) の `veo.default_prompt` を使用
    - シーンに合わない場合は `--prompt` でカスタマイズ
@@ -116,6 +119,11 @@ $ARGUMENTS
 - **count / shape を肯定文で固定**: `"two animals (count remains 2)"`, `"the character (same posture)"` のように数や形を明示
 - **微動語彙**: `subtle`, `gentle`, `slight`, `barely perceptible`, `slow sway`, `living painting`
 - I2V は 50〜100 words が目安（テンプレが既に圧縮されている）
+
+**動きの強度は motion_targets の文言のみで制御する**（issue #1747）:
+- 既定 `prompt_template` は `{motion_clause}` に強度断定（`subtle` 等）を付加しない。強度語は motion_targets の各項目に含める
+- 静かな動き: `subtle steam rising from coffee`, `gentle candle flame flicker` のように微動語彙を対象側に書く
+- はっきりした動き: `clearly rolling ocean waves`, `steady rain falling` のように書けば、テンプレ側の弱化文言と矛盾せずそのまま効く
 
 **動かす対象（motion_targets）の例**:
 - `slow leaves swaying`, `gentle leaves fluttering`（屋外）
@@ -246,7 +254,7 @@ veo:
 | `veo.model` | veo-3.1-fast-generate-001 | Veo API モデル（選択肢: veo-3.1-fast-generate-001 / veo-3.1-generate-001 / veo-3.1-lite-generate-preview） |
 | `veo.motion_targets` | `[]` | 動かす対象のリスト。structured prompt に展開される |
 | `veo.static_targets` | `[]` | 固定対象のリスト。count や shape を肯定文で書く |
-| `veo.prompt_template` | 公式 5 要素テンプレ | `{motion_clause}` / `{static_clause}` / `{base_rules}` をプレースホルダに持つ |
+| `veo.prompt_template` | 公式 5 要素テンプレ | `{motion_clause}` / `{static_clause}` / `{base_rules}` をプレースホルダに持つ。強度断定（subtle 等）は付加せず、強度は motion_targets の文言で制御（#1747） |
 | `veo.base_rules` | アンビエンス固定文 | `{base_rules}` に差し込まれる共通追加ルール |
 | `veo.default_prompt` | 汎用微動プロンプト | structured 未使用時の freeform プロンプト |
 | `veo.duration_seconds` | 8 | 生成尺（Veo API 制約で 8 秒固定） |
@@ -257,8 +265,8 @@ veo:
 
 ## Integration
 
-`loop.mp4` が `10-assets/` に存在すると、`generate_videos.sh` v11.0 が自動検出し、
-静止画の代わりにループ動画を背景として使用します（24fps、CRF 20）。
+`loop.mp4` が `10-assets/` に存在すると、`generate_videos.sh`（v14）が自動検出し、
+静止画の代わりにループ動画を背景として使用します（24fps、CRF 22 で正規化）。
 
 パイプラインは **Veo 生成 → strip_audio → CRF 圧縮**（`compression.enabled=true` のとき）。
 `--smooth` 経路でも同じ crf/preset が適用されるため、`/loop-video` → `--smooth` のいずれの順でも
@@ -299,7 +307,7 @@ veo:
 
 ## 長時間処理の取り扱い
 
-`yt-generate-loop-video` は Veo 3.1 API を同期ポーリングするため **30〜90 秒** 程度（モデルとリージョン次第）かかる。**必ず Bash ツールを `run_in_background=true` で起動する**。これによりユーザーは処理中も同じセッションで質問できる（Claude Code は完了時に自動でメッセージ通知するため、`sleep` ループや `until` での自前ポーリングは禁止）。
+`yt-generate-loop-video` は Veo 3.1 API を同期ポーリングするため **30〜90 秒** 程度（モデルとリージョン次第）かかる。**必ず Bash ツールを `run_in_background=true` で起動する**。これによりユーザーは処理中も同じセッションで質問できる（Claude Code は完了時に自動でメッセージ通知するため、`sleep` ループや `until` での自前ポーリングは禁止）。Codex など `run_in_background` 非対応の実行環境では、同コマンドを `nohup ... > <log> 2>&1 &` で background 起動し、完了はログ末尾で確認する読み替えとする。
 
 spawn 例:
 

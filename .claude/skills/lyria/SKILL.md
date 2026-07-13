@@ -9,6 +9,10 @@ Vertex AI Lyria 3 REST API (`interactions` エンドポイント) を使い、`c
 
 Lyria 3 Pro は **1 リクエストあたり最大約 184 秒（~3 分）** までのオーディオを返す。本スキルは `config/channel/audio.json` の `audio.target_duration_min` から必要セグメント数 N を自動算出し、`yt-generate-lyria-master` CLI 経由で N セグメント生成 → クロスフェード結合まで一気通貫で実行する（`generate_master.generate_master()` の WAV 経路を再利用）。
 
+## 完了条件
+
+`01-master/master.mp3` が生成され、`workflow-state.json` の `planning.music` / `assets.music_prompts = true` / `assets.raw_master` が更新されたとき完了とする（詳細は Step 5 が正）。`assets.master_audio` の確定と `phase: "mastered"` への遷移は `/wf-next` の責務で、本スキルには含まれない。
+
 ## 設定読み込みゲート
 
 前提確認や Step 1 に入る前に、以下を必ず Read（Codex では同等のファイル閲覧）で開く。SKILL.md の説明や記憶から設定値を推測しない。
@@ -41,7 +45,7 @@ Lyria 3 Pro は **1 リクエストあたり最大約 184 秒（~3 分）** ま�
 
 ### 選択タイミング（どこで lyria が選ばれるか）
 
-1. **チャンネルのデフォルト** — `/channel-direction` で suno/lyria を検討 → `/channel-new`（再生成モード）が `config/channel/youtube.json` の `music_engine` に書き込む
+1. **チャンネルのデフォルト** — `/channel-new`（方向性検討モード）で suno/lyria を検討 → `/channel-new`（再生成モード）が `config/channel/youtube.json` の `music_engine` に書き込む
 2. **コレクション単位の上書き** — `/wf-new` の `yt-init-collection --music-engine lyria` でコレクション毎に上書き可能（省略時はチャンネル設定を継承）
 3. **このスキルが呼ばれるとき** — `/wf-new` が `workflow-state.json` の `music_engine = "lyria"` を判定して `/lyria` を自動実行する。手動で `/lyria <theme>` を叩いた場合もこのスキルに入る
 
@@ -70,7 +74,7 @@ $ARGUMENTS → コレクションのテーマ指定
 | `prompt_prefix` | プロンプト先頭の共通ジャンル句 |
 | `style_hints` | 補足スタイル句（optional） |
 | `ng_words` | プロンプトに使用禁止の語（Claude がプロンプト設計時にチェック） |
-| `duration_padding_min` | `audio.target_duration_min` に上乗せする余裕分（分）。`yt-generate-lyria-master` が `ceil((target + padding) * 60 / 184)` でセグメント数を算出する |
+| `duration_padding_min` | `audio.target_duration_min` に上乗せする余裕分（分）。`yt-generate-lyria-master` が `ceil((target + padding) * 60 / 184)` でセグメント数を算出する（上限 60 セグメント、超過時は clamp + warning） |
 | `default_bpm` | チャンネル共通 BPM（generate_music() の `bpm` 引数に流用、個別上書き可） |
 | `default_intensity` | チャンネル共通 intensity（generate_music() の `intensity` に流用、個別上書き可） |
 | `default_mode` | チャンネル共通 mode（generate_music() の `mode` に流用、個別上書き可） |
@@ -167,14 +171,14 @@ celtic folk only, clean dry recording, no pads, gentle melodic phrases rising an
    - 設計上の意図（主役楽器、雰囲気、テーマとの関係）
    - 品質チェックリスト
 
-2. ユーザーにプロンプト・パラメータの確認を求める
+2. ユーザーにプロンプト・パラメータの確認を求める。Claude Code では AskUserQuestion で「この内容で生成する」「修正する」の明示 2 択を出す。AskUserQuestion 非対応環境（Codex 等）では同じ情報をテキストで提示し、ユーザーの明示的な承認発言を待つ。Lyria 3 API は課金 API のため、承認されるまで Step 4 を実行しない
 3. 修正があれば `lyria-prompt.md` を編集して再確認
 
 ## Step 4: 音楽生成 + マスター結合
 
 ユーザー承認後、`yt-generate-lyria-master` CLI を呼ぶ。CLI が以下を一気通貫で実行する:
 
-1. `audio.target_duration_min` + skill-config `duration_padding_min` から必要セグメント数 N を自動算出（`ceil((target + padding) * 60 / 184)`）
+1. `audio.target_duration_min` + skill-config `duration_padding_min` から必要セグメント数 N を自動算出（`ceil((target + padding) * 60 / 184)`）。上限は 60 セグメント（= Lyria API リクエスト数の hard cap）で、超過時は 60 に clamp して warning を stderr に出力する
 2. `lyria_client.generate_music()` を N 回呼び、レスポンスを `02-Individual-music/{NN}_{name}.wav` に PCM s16le 48 kHz stereo で保存（既存ファイルは skip = resume 可能）
 3. 失敗時は `--max-retries` 回までリトライ
 4. 全セグメント揃ったら `generate_master.generate_master()` 経由でクロスフェード結合し `01-master/master.mp3` を出力（`masterup.audio.crossfade_duration` を参照）
@@ -282,7 +286,7 @@ bash "$(git rev-parse --show-toplevel)/.claude/skills/lyria/references/worktree_
 
 ## 長時間処理の取り扱い
 
-`yt-generate-lyria-master` は Lyria 3 API を N セグメント分逐次呼び出し、最後にクロスフェード結合まで行うため **N × 30〜90 秒** かかる（典型的にコレクション全体で 5〜20 分）。**必ず Bash ツールを `run_in_background=true` で起動する**。これによりユーザーは処理中も同じセッションで質問できる（Claude Code は完了時に自動でメッセージ通知するため、`sleep` ループや `until` での自前ポーリングは禁止）。
+`yt-generate-lyria-master` は Lyria 3 API を N セグメント分逐次呼び出し、最後にクロスフェード結合まで行うため **N × 30〜90 秒** かかる（典型的にコレクション全体で 5〜20 分）。**必ず Bash ツールを `run_in_background=true` で起動する**。これによりユーザーは処理中も同じセッションで質問できる（Claude Code は完了時に自動でメッセージ通知するため、`sleep` ループや `until` での自前ポーリングは禁止）。Codex など `run_in_background` 非対応の実行環境では、同コマンドを `nohup ... > <log> 2>&1 &` で background 起動し、完了はログ末尾で確認する読み替えとする。
 
 spawn 例:
 

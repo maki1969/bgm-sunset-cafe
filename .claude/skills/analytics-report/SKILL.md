@@ -7,6 +7,20 @@ description: "Use when 既存の Analytics レポートを表示・比較した�
 
 `reports/` ディレクトリに保存された Analytics 分析レポートを表示、または HTML ビジュアルレポートを生成します。
 
+## 完了条件
+
+- `latest` / `list` / 引数なし: 該当レポートの内容（または一覧）を表示した時点で完了
+- `html`: `reports/{channel_slug}_analytics_YYYYMMDD.html` を生成し、`open` でブラウザ表示した時点で完了
+
+## 設定読み込みゲート
+
+前提確認やレポート生成に入る前に、以下を必ず Read（Codex では同等のファイル閲覧）で開く。SKILL.md の説明や記憶から設定値を推測しない。
+
+1. `.claude/skills/analytics-report/config.default.yaml`
+2. `config/skills/analytics-report.yaml`（存在する場合）
+
+読み込み後は `youtube_automation.utils.skill_config.load_skill_config("analytics-report")` と同じ deep-merge 前提で、チャンネル上書きを優先して扱う。存在しない override は未設定として扱い、勝手に作成しない。HTML レポートの KPI カードは `html.kpi_cards`、Shorts 除外キーワードは `html.exclude_title_keywords` を参照する。
+
 ## 前提
 
 `config/channel/` が存在すること（`load_config()` でロード可能）。
@@ -35,7 +49,7 @@ description: "Use when 既存の Analytics レポートを表示・比較した�
 
 ### `/analytics-report latest` / `/analytics-report`（デフォルト）
 
-`reports/` ディレクトリから最新のレポートファイルを検出して内容を表示する。
+`reports/` ディレクトリから更新時刻が最新のレポートファイル（`ls -t reports/ | head -1` で取得できるもの）を検出して内容を表示する。
 
 ### `/analytics-report list`
 
@@ -43,7 +57,7 @@ description: "Use when 既存の Analytics レポートを表示・比較した�
 
 ### `/analytics-report html` — ビジュアルレポート生成
 
-`data/` 配下の **全 analytics スナップショット** と `benchmark` データを集約し、視覚的な HTML レポートを `reports/` に生成する。
+`data/` 配下の **全 analytics スナップショット** と `benchmark` データを集約し、視覚的な HTML レポートを `reports/` に生成する（KPI カード・Shorts 除外は「設定読み込みゲート」で読んだ skill-config を使う）。
 
 #### データ収集手順
 
@@ -61,7 +75,7 @@ description: "Use when 既存の Analytics レポートを表示・比較した�
 
 1. **ヘッダー & KPI カード**
    - チャンネル名、分析期間
-   - 4枚の KPI カード: 総再生数 / 総視聴時間 / 登録者数 / CTR
+   - KPI カードは skill-config `html.kpi_cards` の並び順・枚数で描画（既定 4 枚: 総再生数 / 総視聴時間 / 登録者数 / CTR）
 
 2. **日次推移チャート**（Chart.js 折れ線グラフ）
    - Views（青系）と Watch Time（緑系）の dual-axis
@@ -70,7 +84,7 @@ description: "Use when 既存の Analytics レポートを表示・比較した�
 3. **動画別パフォーマンス表**
    - Views, Watch Time, Avg Duration でソート可能
    - 数値に応じた背景色グラデーション（ヒートマップ風）
-   - Complete Collection のみ表示（Shorts を除外）
+   - Complete Collection のみ表示（skill-config `html.exclude_title_keywords` にタイトルが部分一致する動画 = Shorts を除外）
 
 4. **動画別 Views 推移**（Chart.js 折れ線グラフ）
    - 各スナップショット収集日ごとの動画別 views を折れ線で表示
@@ -120,7 +134,7 @@ description: "Use when 既存の Analytics レポートを表示・比較した�
 
 - 開設初期（データが少ない場合）でも見栄えが崩れないようにする
 - 0 views の動画もテーブルに含める（データの完全性）
-- Shorts は動画パフォーマンス表から除外（タイトルに `#Shorts` を含む動画）。Complete Collection と KPI 構造（CTR / Avg Duration / 視聴維持の意味合い）が異なり同じ表で比較できないため。v5.5.1 で `/short` 由来の Shorts が増えても本表の集計対象外
+- Shorts は動画パフォーマンス表から除外（skill-config `html.exclude_title_keywords`、既定 `#Shorts` にタイトルが部分一致する動画）。Complete Collection と KPI 構造（CTR / Avg Duration / 視聴維持の意味合い）が異なり同じ表で比較できないため。v5.5.1 で `/short` 由来の Shorts が増えても本表の集計対象外
 - benchmark データがない場合はセクションをスキップ
 
 ## 障害時ガイダンス

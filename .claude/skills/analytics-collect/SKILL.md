@@ -7,6 +7,19 @@ description: "Use when YouTube Analytics データの収集・最新化が必要
 
 `analytics_system.py` を実行し、チャンネルの YouTube Analytics データを収集します。
 
+## 完了条件
+
+収集コマンドが exit 0 で終了し、`data/analytics_data_YYYYMMDD_HHMMSS.json` が新規保存された時点で完了。鮮度チェックで収集をスキップした場合は、既存データのファイル名と経過分数の表示で完了。
+
+## 設定読み込みゲート
+
+前提確認や鮮度チェックに入る前に、以下を必ず Read（Codex では同等のファイル閲覧）で開く。SKILL.md の説明や記憶から設定値を推測しない。
+
+1. `.claude/skills/analytics-collect/config.default.yaml`
+2. `config/skills/analytics-collect.yaml`（存在する場合）
+
+読み込み後は `youtube_automation.utils.skill_config.load_skill_config("analytics-collect")` と同じ deep-merge 前提で、チャンネル上書きを優先して扱う。存在しない override は未設定として扱い、勝手に作成しない。
+
 ## 前提
 
 `config/channel/` が存在すること（`load_config()` でロード可能）。
@@ -23,39 +36,41 @@ description: "Use when YouTube Analytics データの収集・最新化が必要
 
 ## Quick Reference
 
-| 引数 | 説明 |
-|------|------|
-| `/analytics-collect` | デフォルト: 効率モード（上位50本 + 直近30日投稿） |
-| `/analytics-collect reporting` | Reporting API の reportType / job 状態を確認し、必要なら job を作成 |
-| `$ARGUMENTS` | モード指定（省略可） |
+| 引数 | 説明 | 実行コマンド |
+|------|------|------|
+| `/analytics-collect` | デフォルト: 効率モード（上位50本 + 直近30日投稿） | `uv run yt-analytics` |
+| `/analytics-collect reporting` | Reporting API の reportType / job 状態を確認し、必要なら job を作成 | `uv run yt-analytics --reporting-dry-run` → 必要なら `--reporting-create-job` |
+| `$ARGUMENTS` | モード指定（省略可） | — |
 
 ## 鮮度チェック（並列実行対応）
 
-実行前に既存データの鮮度を確認する:
+実行前に既存データの鮮度を確認する。しきい値は skill-config の `freshness_minutes`（既定 30 分）を使う:
 
 1. `ls -t data/analytics_data_*.json 2>/dev/null | head -1` で最新ファイルを取得
-2. ファイルの更新時刻が **30分以内** → 収集をスキップし、既存データを使用
-3. 30分以上経過 or ファイルなし → 通常どおり下記コマンドを実行
+2. ファイルの更新時刻が **`freshness_minutes` 分以内** → 収集をスキップし、既存データを使用
+3. `freshness_minutes` 分以上経過 or ファイルなし → 通常どおり下記コマンドを実行
+
+`freshness_minutes` は `/analytics-analyze` の鮮度チェックとも共有される単一ソース（`config/skills/analytics-collect.yaml` の上書きが両スキルに効く）。
 
 スキップ時: 「既存データが十分新しいため収集をスキップしました（`<filename>`、`<N>`分前に収集）」と表示。
 
 ## 実行コマンド
 
 ```bash
-bunx tayk analytics
+uv run yt-analytics
 ```
 
 Reporting API の初回前提を確認する場合:
 
 ```bash
-bunx tayk analytics --reporting-dry-run
-bunx tayk analytics --reporting-create-job
+uv run yt-analytics --reporting-dry-run
+uv run yt-analytics --reporting-create-job
 ```
 
 作成直後は最初のレポート取得可能まで最大 48 時間かかる。既存 job と生成済みレポートがある場合は、必要に応じて次で CTR / impressions も取り込む:
 
 ```bash
-bunx tayk analytics --include-reporting
+uv run yt-analytics --include-reporting
 ```
 
 ## 出力
@@ -69,12 +84,12 @@ bunx tayk analytics --include-reporting
 
 ```
 📊 YouTube Analytics データ収集
-チャンネル: <channel_config: channel.name>
+チャンネル: <config/channel/meta.json の channel.name>
 期間: YYYY-MM-DD 〜 YYYY-MM-DD
 
 ✅ チャンネル統計: 登録者 X / 総再生 Y
 ✅ 動画パフォーマンス: 上位50本 + 直近30日投稿を収集
-✅ データ保存: data/analytics_YYYYMMDD.json
+✅ データ保存: data/analytics_data_YYYYMMDD_HHMMSS.json
 ```
 
 データ収集完了後、`/analytics-analyze` で詳細分析を実行してください。

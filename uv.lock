@@ -46,7 +46,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "youtube-channels-automation", git = "https://github.com/daiki-beppu/youtube-automation?rev=v5.5.16" },
+    { name = "youtube-channels-automation", git = "https://github.com/daiki-beppu/youtube-automation?tag=v5.5.17" },
     { name = "yt-dlp", specifier = ">=2026.6.9" },
 ]
 
@@ -1431,20 +1431,6 @@ wheels = [
 ]
 
 [[package]]
-name = "seaborn"
-version = "0.13.2"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "matplotlib" },
-    { name = "numpy" },
-    { name = "pandas" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/86/59/a451d7420a77ab0b98f7affa3a1d78a313d2f7281a57afb1a34bae8ab412/seaborn-0.13.2.tar.gz", hash = "sha256:93e60a40988f4d65e9f4885df477e2fdaff6b73a9ded434c1ab356dd57eefff7", size = 1457696, upload-time = "2024-01-25T13:21:52.551Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/83/11/00d3c3dfc25ad54e731d91449895a79e4bf2384dc3ac01809010ba88f6d5/seaborn-0.13.2-py3-none-any.whl", hash = "sha256:636f8336facf092165e27924f223d3c62ca560b1f2bb5dff7ab7fad265361987", size = 294914, upload-time = "2024-01-25T13:21:49.598Z" },
-]
-
-[[package]]
 name = "six"
 version = "1.17.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1592,8 +1578,8 @@ wheels = [
 
 [[package]]
 name = "youtube-channels-automation"
-version = "5.5.16"
-source = { git = "https://github.com/daiki-beppu/youtube-automation?rev=v5.5.16#a500d308157617881111c8ff6a46c4b47faf8e9b" }
+version = "5.5.17"
+source = { git = "https://github.com/daiki-beppu/youtube-automation?tag=v5.5.17#b931ebe296de1fce1526599c080b12b260ad1824" }
 dependencies = [
     { name = "google-api-python-client" },
     { name = "google-auth-httplib2" },
@@ -1608,7 +1594,6 @@ dependencies = [
     { name = "pyyaml" },
     { name = "requests" },
     { name = "schedule" },
-    { name = "seaborn" },
 ]
 
 [[package]]

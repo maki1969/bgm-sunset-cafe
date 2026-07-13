@@ -1,11 +1,26 @@
 ---
 name: video-upload
-description: "Use when コレクションの動画が完成し、YouTubeへのアップロード自動化が必要なとき。Complete Collection のアップロードと live 移行を実行。動画ファイルの生成（MP3→MP4）は /videoup"
+description: "Use when コレクションの動画または release 型（単曲リリース）の楽曲リリース動画が完成し、YouTubeへのアップロード自動化が必要なとき。「楽曲リリースをアップロード」「リリース動画を公開」で発動。collection 型は Complete Collection のアップロードと live 移行、release 型は言語別アップロードを実行。動画ファイルの生成（MP3→MP4）は /videoup、リリースショート生成は /short-release"
 ---
 
 ## Overview
 
 Complete Collection を YouTube にアップロードし、`planning/` → `live/` へ自動移行します。`/video-description` スキルで事前生成した概要欄・タイトル・タグを使用します。
+
+## 完了条件
+
+- **collection 型**: Complete Collection のアップロードが完了し、コレクションが `collections/live/` へ移動、`20-documentation/upload_tracking.json` に記録されている
+- **release 型（単曲リリース）**: `content_model.languages` の全言語分のアップロード・プレイリスト追加・概要欄の相互リンク更新が完了している
+- 公開タイミングを、collection 型では `--plan` の結果（即時公開 / 予約公開 / 限定・非公開）どおりにユーザーへ案内済み
+
+## 設定読み込みゲート
+
+前提確認や Channel Adaptation に入る前に、以下を必ず Read（Codex では同等のファイル閲覧）で開く。SKILL.md の説明や記憶から設定値を推測しない。
+
+1. `.claude/skills/video-upload/config.default.yaml`
+2. `config/skills/video-upload.yaml`（存在する場合）
+
+読み込み後は `youtube_automation.utils.skill_config.load_skill_config("video-upload")` と同じ deep-merge 前提で、チャンネル上書きを優先して扱う。存在しない override は未設定として扱い、勝手に作成しない。前提条件チェックの探索パターンは `preflight.*`、メタデータ基準の誇張語は `metadata.banned_exaggeration_words` を参照する。
 
 ## 前提
 
@@ -34,7 +49,7 @@ Complete Collection を YouTube にアップロードし、`planning/` → `live
 | content_model.type | 動作 | 対応言語の出所 |
 |-------------------|------|--------------|
 | `collection` | Complete Collection アップロード → live 移動（単一動画） | `config/localizations.json` / `load_config().localizations.*` |
-| `single_release` | 言語ごとに別動画をアップロード | `content_model.languages`（発音言語リスト） |
+| `release` | 言語ごとに別動画をアップロード | `content_model.languages`（発音言語リスト） |
 
 ### collection 型
 - 下記フローのとおり Complete Collection を1本アップロード
@@ -42,13 +57,13 @@ Complete Collection を YouTube にアップロードし、`planning/` → `live
 - 多言語ローカライゼーションは `config/localizations.json` の `supported_languages` が Canonical ソース（v2.0.0 以降は単一ソース化）
 - `supported_languages` が 2 言語以上の場合のみ `scene_phrases` / 概要欄多言語版 / YouTube localization メタデータを生成・検証する。単一言語チャンネルでは `scene_phrases` は不要
 
-### single_release + languages: ["jp","en"]（COT）
+### release 型 + languages: ["jp","en"]（COT）
 - **同日2本アップロード**: JP + EN を同日投稿（API クォータ: 2 × 1,600 = 3,200 ユニット）
 - **プレイリスト管理**: `config/channel/playlists.json` の `playlists.jp` / `playlists.en` に自動追加
 - **相互リンク**: アップロード後に概要欄を更新し、JP↔EN 動画 URL を相互記載
-- `bunx tayk upload-auto` を使用
-- single_release 型では `content_model.languages` が発音言語リストとして解釈される（collection 型とは意味が異なる）
-- `bunx tayk upload-collection --plan` は collection 専用の事前確認であり、single_release 型では使わない。公開時刻は `bunx tayk upload-auto` の実アップロード経路（metadata の `publish_at` または `config/channel/youtube.json` の既定時刻 fallback）に従う
+- `uv run yt-upload-auto` を使用
+- release 型では `content_model.languages` が発音言語リストとして解釈される（collection 型とは意味が異なる）
+- `uv run yt-upload-collection --plan` は collection 専用の事前確認であり、release 型では使わない。公開時刻は `uv run yt-upload-auto` の実アップロード経路（metadata の `publish_at` または `config/channel/youtube.json` の既定時刻 fallback）に従う
 
 ## Instructions
 
@@ -66,16 +81,16 @@ $ARGUMENTS
 
 アップロード前に以下を確認する（詳細は `references/posting-checklist.md` 参照）:
 
-1. **マスター動画**: `01-master/*.mp4` または `03-Individual-movie/*master*.mp4` — 存在しなければエラー終了
-2. **サムネイル**: `10-assets/thumbnail.jpg` → `10-assets/thumbnail.png` の候補順で探索 — いずれも存在しなければエラー終了。`main.png/jpg` は textless 動画背景なので upload thumbnail には使わない
+1. **マスター動画**: skill-config `preflight.master_video_globs`（既定 `01-master/*.mp4` → `03-Individual-movie/*master*.mp4`）の順に探索 — 存在しなければエラー終了
+2. **サムネイル**: skill-config `preflight.thumbnail_candidates`（既定 `10-assets/thumbnail.jpg` → `10-assets/thumbnail.png`）の候補順で探索 — いずれも存在しなければエラー終了。`main.png/jpg` は textless 動画背景なので upload thumbnail には使わない
 3. **概要欄**: `20-documentation/descriptions.md` — **存在しない場合は `/video-description` スキルを実行して自動生成する**（対象コレクションパスを引き継ぐ）。生成完了後にアップロードフローへ進む
-4. **初投稿時のプレイリスト初期化**: `config/channel/playlists.json` が存在する場合は `/playlist` スキルで `bunx tayk playlist-status` を実行する。`(未作成)` があるときは、初投稿前に `bunx tayk playlist-manager --init --dry-run` → ユーザー確認 → `bunx tayk playlist-manager --init` で playlist ID を作成・書き戻してからアップロードへ進む
+4. **初投稿時のプレイリスト初期化**: `config/channel/playlists.json` が存在する場合は `/playlist` スキルで `uv run yt-playlist-status` を実行する。`(未作成)` があるときは、初投稿前に `uv run yt-playlist-manager --init --dry-run` → ユーザー確認 → `uv run yt-playlist-manager --init` で playlist ID を作成・書き戻してからアップロードへ進む
 
 ### collection アップロードフロー
 
 `content_model.type = "collection"` のとき、以下を自動実行:
 
-0. **公開タイミング確定（必須）** — ユーザーに公開方法を案内・確認する前に必ず `bunx tayk upload-collection --plan [-c NAME]` を実行し、実際の公開挙動を確定する。`config/schedule_config.json` の予約設定や `config/channel/youtube.json` の既定時刻により、`privacy=public` でも `status.publishAt` が設定される場合があるため、plan 結果なしに「即時公開」と案内しない
+0. **公開タイミング確定（必須）** — ユーザーに公開方法を案内・確認する前に必ず `uv run yt-upload-collection --plan [-c NAME]` を実行し、実際の公開挙動を確定する。`config/schedule_config.json` の予約設定や `config/channel/youtube.json` の既定時刻により、`privacy=public` でも `status.publishAt` が設定される場合があるため、plan 結果なしに「即時公開」と案内しない
 1. **Complete Collection アップロード** — マスター動画、メタデータ（descriptions.md から読み込み）、サムネイル設定
 2. **live 移動** — `collections/planning/` → `collections/live/`
 3. **コミュニティ投稿準備** — `config/channel/community.json` が存在する場合、`/community-post` を呼び出してテンプレ展開 → pbcopy → YouTube Studio 起動まで自動で行う（投稿ボタン押下は Studio 上で手動）。`community.json` が無いチャンネルではスキップ
@@ -84,24 +99,24 @@ $ARGUMENTS
 
 プレイリストへの動画追加は後続のアップロード経路が担う。`collection` 型では `collection_uploader` 内部の `assign_video()` に任せる。初投稿時に `/playlist` で行うのは未作成プレイリストの作成と `playlist_id` 書き戻しであり、個別動画の手動 assign ではない。
 
-### single_release アップロードフロー
+### release アップロードフロー
 
-`content_model.type = "single_release"` のときは `bunx tayk upload-auto` を使い、言語ごとに別動画をアップロードする。`bunx tayk upload-collection --plan` は collection uploader の公開予定計算なので、この分岐では実行しない。公開時刻を案内する場合は、`bunx tayk upload-auto` が読む metadata の `publish_at` と `config/channel/youtube.json` の既定時刻 fallback に基づくことを明示し、collection 用 plan 結果を流用しない。
+`content_model.type = "release"` のときは `uv run yt-upload-auto` を使い、言語ごとに別動画をアップロードする。`uv run yt-upload-collection --plan` は collection uploader の公開予定計算なので、この分岐では実行しない。公開時刻を案内する場合は、`uv run yt-upload-auto` が読む metadata の `publish_at` と `config/channel/youtube.json` の既定時刻 fallback に基づくことを明示し、collection 用 plan 結果を流用しない。
 
 ### コマンドリファレンス
 
 ```bash
 # Complete Collection アップロード（デフォルト動作）
-bunx tayk upload-collection [-c NAME]
+uv run yt-upload-collection [-c NAME]
 
 # 進捗確認
-bunx tayk upload-collection --status [-c NAME]
+uv run yt-upload-collection --status [-c NAME]
 
 # スケジュール計算（ドライラン）
-bunx tayk upload-collection --plan [-c NAME]
+uv run yt-upload-collection --plan [-c NAME]
 
-# single_release アップロード
-bunx tayk upload-auto
+# release 型アップロード
+uv run yt-upload-auto
 ```
 
 ### エラーハンドリング
@@ -129,7 +144,7 @@ CC は `config/schedule_config.json` の `schedule` セクションに応じて�
 collection 型では、ユーザーに公開方法を提示する前の挙動確認は必ず `--plan` を実行する。`--plan` はアップロード API は叩かないが、予約日時計算のため YouTube read API を呼ぶ場合がある:
 
 ```bash
-bunx tayk upload-collection --plan -c <NAME>
+uv run yt-upload-collection --plan -c <NAME>
 # → "📅 公開予定: 2026-06-15T20:00:00+09:00" が出れば予約公開、
 #   "📅 公開設定: 即時公開 (public)" なら即時公開、
 #   "📅 公開設定: 限定公開 (unlisted)" / "📅 公開設定: 非公開 (private)" ならその公開範囲でアップロード
@@ -141,15 +156,15 @@ bunx tayk upload-collection --plan -c <NAME>
 
 ### API ステータス設定（自動適用）
 
-アップローダーが以下を自動設定する（手動指定不要）:
+アップローダーが `config/channel/youtube.json` の値（単一ソース。skill-config には置かない）を自動設定する（手動指定不要）:
 
-- `selfDeclaredMadeForKids: false` — 子ども向けコンテンツではない
-- `containsSyntheticMedia: true` — AI 生成コンテンツの申告
+- `status.selfDeclaredMadeForKids` ← `self_declared_made_for_kids`（既定 `false` — 子ども向けコンテンツではない）
+- `status.containsSyntheticMedia` ← `contains_synthetic_media`（既定 `true` — AI 生成コンテンツの申告）
 
 ### メタデータ基準
 
 - YouTube タイトル長制限準拠（100文字）
-- 誇張表現回避（Epic, Ultimate 等の禁止）
+- 誇張表現回避（skill-config `metadata.banned_exaggeration_words`、既定 Epic / Ultimate 等の禁止）
 - SEO 最適化タグ（`config/channel/content.json` の `tags.base` 参照）
 - AI 透明性・Usage & Attribution の記載
 

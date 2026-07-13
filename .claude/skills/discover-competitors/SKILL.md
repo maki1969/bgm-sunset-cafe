@@ -16,12 +16,34 @@ description: "Use when 追加競合候補の自動発掘やニッチ仮説の並
 `/channel-new` の標準フローでは実行しない。TTP 対象確認後に追加の競合候補を広げたい場合や、複数のニッチ仮説を
 並行検証したい場合に、このスキルを任意で走らせる。
 
+## 完了条件
+
+Step 3 の実行で出力ペア（Markdown ランキング + 同名 CSV）を生成し、Step 4 でユーザーに Markdown を提示した時点で完了。`config/channel/analytics.json::benchmark.channels` への候補追加はユーザー承認があった場合のみ行う（承認が無ければ提示のみで終了する）。
+
+## 設定読み込みゲート
+
+Step 1 に入る前に、以下を必ず Read（Codex では同等のファイル閲覧）で開く。SKILL.md の説明や記憶から設定値を推測しない。
+
+1. `.claude/skills/discover-competitors/config.default.yaml`
+2. `config/skills/discover-competitors.yaml`（存在する場合）
+
+読み込み後は `youtube_automation.utils.skill_config.load_skill_config("discover-competitors")` と同じ deep-merge 前提で、チャンネル上書きを優先して扱う。存在しない override は未設定として扱い、勝手に作成しない。`yt-discover-competitors` CLI も同じ skill-config をフラグ既定値として読む（CLI フラグ明示指定 > チャンネル上書き > default の優先順位）。
+
+## 前提
+
+以下を確認し、満たさなければ前工程を案内して停止する:
+
+- 実行場所がチャンネルリポジトリ（`CHANNEL_DIR`）配下であること
+- `auth/token.json` が存在すること（YouTube Data API を使用）。無ければ `/setup` の OAuth 認証を案内して停止する
+- YouTube API の日次 quota に約 660 units / 実行の余裕があること。並行検証で連発する場合は残量を確認する
+- seed 抽出に `config/channel/content.json` / `config/channel/analytics.json` を参照するが、無い場合（新規チャンネル企画・完全手探り）はユーザー宣言のキーワードだけで実行できるため停止しない（Step 1-A の抽出元マトリクス参照）
+
 ## Instructions
 
 ### Step 1: キーワード設計
 
-ユーザーから対象ニッチを聞き出し、**3-5 個（多くて 8 個まで）の検索キーワード**に分解する。
-キーワード数は API コストに線形効くので、ニッチが鮮明なら 3 個で十分。
+ユーザーから対象ニッチを聞き出し、skill-config `keywords.recommended_min`〜`keywords.recommended_max` 個（既定 3-5 個、多くて `keywords.hard_max` = 既定 8 個まで）の検索キーワードに分解する。
+キーワード数は API コストに線形効くので、ニッチが鮮明なら下限で十分。
 
 #### 1-A. シード語の収集元
 
@@ -29,7 +51,7 @@ description: "Use when 追加競合候補の自動発掘やニッチ仮説の並
 
 | ケース | 抽出元 | 具体的な参照先 |
 |--------|--------|---------------|
-| **既存チャンネル**で競合再発掘 | チャンネル config | `config/channel/content.json` の `genre` / `tags.base` / `descriptions.template_note` |
+| **既存チャンネル**で競合再発掘 | チャンネル config | `config/channel/content.json` の `genre` / `tags.base` / `descriptions.perfect_for` |
 | **既存チャンネル**で類似帯探索 | 既存ベンチマーク | `config/channel/analytics.json` の `benchmark.channels` を YouTube で開いてタイトル頻出語を抽出 |
 | **新規チャンネル企画** | `/channel-new` の TTP メモと初期 config | `config/channel/content.json::genre.{primary,style,context}` / `tags.base` / TTP メモ内の用途・シーン語彙 |
 | **完全に手探り** | ユーザー宣言 | 「夜カフェ系の lo-fi」のような自然文を Claude が分解 |
@@ -73,7 +95,7 @@ config からの抽出例（rjn）:
 
 実行前に以下を確認:
 
-- [ ] 3-5 個に絞れているか（8 個超えは API コスト過剰）
+- [ ] `keywords.recommended_min`〜`recommended_max` 個（既定 3-5 個）に絞れているか（`hard_max` = 既定 8 個超えは API コスト過剰）
 - [ ] 4 軸（ジャンル/用途/雰囲気/アクティビティ）のうち 2 軸以上をカバーしているか
 - [ ] 1 単語クエリは含まれていないか（`music` のような単独ワード）
 - [ ] 表記揺れは 1 つに統一されているか
@@ -81,13 +103,15 @@ config からの抽出例（rjn）:
 
 ### Step 2: フィルタ条件の決定
 
-| フラグ | 既定値 | 推奨用途 |
-|-------|--------|---------|
-| `--min-subscribers` | 0 | 小規模チャンネルも拾うなら 0、競合検証なら 10K 以上推奨 |
-| `--max-subscribers` | 10,000,000 | 自分の目標帯の 10 倍以内に絞ると参考にしやすい |
-| `--posted-within-days` | 30 | 「動いている競合」のみ。1 年単位で見たいなら 365 |
-| `--top` | 20 | レポートに出す件数 |
-| `--per-keyword` | 20 | search.list の maxResults（合計クエリ数 = keywords × per-keyword） |
+各フラグの既定値は skill-config の `search.*`（`config.default.yaml` 参照。チャンネル側は `config/skills/discover-competitors.yaml` で恒久上書き可能）:
+
+| フラグ | skill-config キー | 推奨用途 |
+|-------|------------------|---------|
+| `--min-subscribers` | `search.min_subscribers`（既定 0） | 小規模チャンネルも拾うなら 0、競合検証なら 10K 以上推奨 |
+| `--max-subscribers` | `search.max_subscribers`（既定 10,000,000） | 自分の目標帯の 10 倍以内に絞ると参考にしやすい |
+| `--posted-within-days` | `search.posted_within_days`（既定 30） | 「動いている競合」のみ。1 年単位で見たいなら 365 |
+| `--top` | `search.top`（既定 20） | レポートに出す件数 |
+| `--per-keyword` | `search.per_keyword`（既定 20） | search.list の maxResults（合計クエリ数 = keywords × per-keyword） |
 
 ### Step 3: 実行
 
@@ -120,11 +144,20 @@ uv run yt-discover-competitors \
 
 並行検証で連発するときは quota 残量に注意。
 
+## 障害時ガイダンス
+
+| 状況 | 兆候 | 対処 |
+|---|---|---|
+| OAuth 未認証/失効 | `auth.oauth_handler` の `FileNotFoundError`（`client_secrets.json` 不在）/ `AuthError` / HTTP 403 | 初回認証フローを再実行。403 が続く場合は `auth/token.json` を削除しスコープを確認のうえ再認証 |
+| YouTube quota / rate | HTTP 429 / 403 `quotaExceeded` | 日次 quota（既定 10,000 units・太平洋時間 0 時リセット）を待つか呼び出しを抑える。本スキルは 1 回あたり約 660 units を消費するため、並行検証の連発を控え、キーワード数や `--per-keyword` を減らして次回リセット後に再実行する |
+| API 障害 / サービス停止 | HTTP 503 / タイムアウト | Google Cloud / YouTube のステータスを確認し、時間を置いて再実行 |
+| 同一 `--output` での再実行 | 前回の `.md` / `.csv` の内容が消える | 仕様どおりの動作。出力ペア（`.md` + 同名 `.csv`）は再実行時に全体が上書きされ、部分結果のマージ・保持はされない（API 呼び出しが途中で失敗した場合はファイルは書き込まれず、前回の出力がそのまま残る）。結果を比較したい場合は実行ごとに `--output` を別ファイル名にする |
+
 ## スコープ外（他スキルへバトン）
 
 - 競合の動画詳細分析 → `/benchmark`
 - 視聴者コメント分析 → `/viewer-voice`
-- 方向性決定・config 生成 → `/channel-direction` / `/channel-new`（再生成モード）
+- 方向性決定・config 生成 → `/channel-new`（方向性検討モード）/ `/channel-new`（再生成モード）
 - ベンチマーク再収集 → `/benchmark`
 
 このスキルは **発掘**だけに責任を持つ。深堀分析は専用スキルにバトンを渡す。

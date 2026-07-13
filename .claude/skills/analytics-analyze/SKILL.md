@@ -7,6 +7,10 @@ description: "Use when 収集済み Analytics データの分析と戦略提案�
 
 収集済みの YouTube Analytics データを詳細分析し、データドリブンな改善提案を行います。
 
+## 完了条件
+
+「分析項目」の 4 項目をカバーした分析結果を `reports/analysis_YYYYMMDD.md` に保存し、ユーザーに提示した時点で完了。鮮度チェックで分析をスキップした場合は、既存レポートの内容提示で完了。
+
 ## 前提
 
 `config/channel/` が存在すること（`load_config()` でロード可能）。
@@ -18,6 +22,7 @@ description: "Use when 収集済み Analytics データの分析と戦略提案�
 ## When to Use
 
 - `/analytics-collect` でデータ収集を完了した後
+- `/wf-next` 完了（動画公開）から T+7 日後の初週パフォーマンス確認（推奨タイミング）
 - 戦略検討のための詳細分析が必要なとき
 - CTR 改善やコンテンツ最適化の根拠データが欲しいとき
 
@@ -34,8 +39,13 @@ description: "Use when 収集済み Analytics データの分析と戦略提案�
 
 ### 鮮度チェック（並列実行対応）
 
+しきい値は `/analytics-collect` の skill-config が単一ソース。まず以下を Read（Codex では同等のファイル閲覧）で開き、`freshness_minutes`（既定 30 分）を確定する:
+
+1. `.claude/skills/analytics-collect/config.default.yaml`
+2. `config/skills/analytics-collect.yaml`（存在する場合。deep-merge でチャンネル上書きを優先）
+
 分析実行前に `reports/` 配下の最新レポートを確認する:
-- 30分以内に生成されたレポートがあれば分析をスキップし、その内容を使用
+- `freshness_minutes` 分以内に生成されたレポートがあれば分析をスキップし、その内容を使用
 - スキップ時: 「既存レポートが十分新しいため分析をスキップしました（`<filename>`、`<N>`分前に生成）」と表示
 
 ### 対象データ
@@ -44,7 +54,7 @@ description: "Use when 収集済み Analytics データの分析と戦略提案�
 $ARGUMENTS
 ```
 
-引数が指定されている場合はそのファイルを、未指定の場合は `data/` 配下の最新ファイルを自動検出して分析してください。
+引数が指定されている場合はそのファイルを、未指定の場合は `data/analytics_data_*.json` のうち更新時刻が最新のファイル（`ls -t data/analytics_data_*.json | head -1` で取得できるもの）を分析してください。
 
 ### 分析項目
 

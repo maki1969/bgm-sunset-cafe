@@ -5,7 +5,7 @@ description: "Use when 下流リポジトリで automation を最新リリース
 
 ## Overview
 
-このスキルは **AI 主導の追従 wizard** である。下流チャンネルリポジトリ（bobble / deepfocus365 / rjn 等）で発動し、自リポの `pyproject.toml` を upstream `daiki-beppu/youtube-automation` の最新 tag まで bump して、`.claude/skills/` の同期、動作確認、コミットまでを 1 コマンドで回す。
+このスキルは **AI 主導の追従 wizard** である。下流チャンネルリポジトリ（bobble / deepfocus365 / rjn 等）で発動し、自リポの `pyproject.toml` を official upstream（`automation_update_refs.UPSTREAM_REPO` が単一ソース。既定: `daiki-beppu/youtube-automation`）の最新 tag まで bump して、`.claude/skills/` の同期、動作確認、コミットまでを 1 コマンドで回す。
 
 機械的に決まる手順（実行場所判定 / pin 形式判定 / 差分判定 / pin 書き換え / `uv lock` / `yt-skills sync` / smoke check）は upstream 同梱の **`yt-automation-update` CLI** に委譲する。本スキル（AI）は判断が必要なポイント — リリース内容の要約、local fix 上書き判断、同意取得、コミット — に専任する。
 
@@ -18,6 +18,15 @@ Phase 2 の入力源の優先順位:
 3. main 追従の場合は release tag を使わず、`yt-automation-update check` が出力した `uv.lock` の `<current_sha>` と `upstream main HEAD` の `<target_sha>` を使って GitHub compare / commit API から変更要約を作る
 
 Migration セクションの構造契約は `docs/changelog-contract.md` を参照（所要時間の目安 / local fix 衝突注意 が必須要素）。
+
+## 前提
+
+以下を確認し、満たさなければ案内して停止する:
+
+- 実行場所が下流チャンネルリポジトリであること（`pyproject.toml` が `youtube-channels-automation` を依存参照している側。判定と exit 2 時の候補探索は次の「実行場所」セクションに従う）
+- `uv run yt-automation-update` CLI が存在すること。`command not found` の場合は CLI 追加前の旧版からの初回追従として Gotchas の手順に従う
+- 作業ツリーが clean であること（`git status --porcelain` が空。非空なら Step 1-2 の `[HUMAN STEP]` で停止する）
+- GitHub 取得経路として `gh` CLI（要 `gh auth login`）または `curl` のいずれかが使えること（Phase 2 の経路決定参照）
 
 ## 実行場所
 
@@ -58,6 +67,17 @@ find "$HOME/02-yt" "$HOME/01-yt" "$HOME" -maxdepth 4 -type f -name pyproject.tom
 
 ## Phase 1: 現状把握
 
+### Step 1-0. upstream リポジトリの解決
+
+以降の `gh` / `curl` コマンドが参照する upstream リポジトリ（`<owner>/<repo>`）は、導入済みパッケージの `automation_update_refs.UPSTREAM_REPO` — `yt-automation-update` の official upstream 検証（サプライチェーン保護）と同じ単一ソース — から導出する:
+
+```bash
+UPSTREAM_REPO="$(uv run python -c 'from youtube_automation.cli.automation_update_refs import UPSTREAM_REPO; print(UPSTREAM_REPO)')"
+echo "$UPSTREAM_REPO"   # 既定: daiki-beppu/youtube-automation
+```
+
+fork 運用でパッケージ側の `UPSTREAM_REPO` を変更している場合も、この導出により本スキルのコマンドは自動で同じ upstream を参照する（ハードコードとのズレが構造的に起きない）。Bash 呼び出し間でシェル変数が保持されない環境では、この導出行を後続の各コマンドブロックと同一の Bash 呼び出し内で先頭に付けて実行する。
+
 ### Step 1-1. 差分チェック（CLI）
 
 ```bash
@@ -94,11 +114,11 @@ sha pin の場合の `[HUMAN STEP]`:
 選択に応じて sha を解決し、Phase 3 の `apply --rev <sha>` に使う。最新 release tag に揃える場合は annotated tag の tag object SHA を避けるため、必ず peeled commit SHA を取得する:
 
 ```bash
-target_tag="$(gh release view --repo daiki-beppu/youtube-automation --json tagName --jq .tagName)"
-git ls-remote --tags https://github.com/daiki-beppu/youtube-automation.git "refs/tags/${target_tag}^{}" | awk '{print $1}'
+target_tag="$(gh release view --repo "$UPSTREAM_REPO" --json tagName --jq .tagName)"
+git ls-remote --tags "https://github.com/${UPSTREAM_REPO}.git" "refs/tags/${target_tag}^{}" | awk '{print $1}'
 ```
 
-main HEAD に揃える場合は `gh api repos/daiki-beppu/youtube-automation/commits/main --jq .sha` を使う。
+main HEAD に揃える場合は `gh api "repos/${UPSTREAM_REPO}/commits/main" --jq .sha` を使う。
 
 ### Step 1-2. 前提確認
 
@@ -155,18 +175,18 @@ current_sha="<current_sha>"  # uv.lock に無い場合は空
 
 if [ -n "$current_sha" ]; then
   if [ "${YT_AUTOMATION_GITHUB_MODE:-gh}" = "gh" ]; then
-    gh api "repos/daiki-beppu/youtube-automation/compare/${current_sha}...${target_sha}" \
+    gh api "repos/${UPSTREAM_REPO}/compare/${current_sha}...${target_sha}" \
       > "/tmp/compare-main-${target_sha}.json"
   else
-    curl -fsSL "https://api.github.com/repos/daiki-beppu/youtube-automation/compare/${current_sha}...${target_sha}" \
+    curl -fsSL "https://api.github.com/repos/${UPSTREAM_REPO}/compare/${current_sha}...${target_sha}" \
       > "/tmp/compare-main-${target_sha}.json"
   fi
 else
   if [ "${YT_AUTOMATION_GITHUB_MODE:-gh}" = "gh" ]; then
-    gh api "repos/daiki-beppu/youtube-automation/commits/${target_sha}" \
+    gh api "repos/${UPSTREAM_REPO}/commits/${target_sha}" \
       > "/tmp/commit-main-${target_sha}.json"
   else
-    curl -fsSL "https://api.github.com/repos/daiki-beppu/youtube-automation/commits/${target_sha}" \
+    curl -fsSL "https://api.github.com/repos/${UPSTREAM_REPO}/commits/${target_sha}" \
       > "/tmp/commit-main-${target_sha}.json"
   fi
 fi
@@ -180,9 +200,9 @@ AI は compare / commit JSON から commit message、PR 番号らしき参照、
 
 ```bash
 if [ "${YT_AUTOMATION_GITHUB_MODE:-gh}" = "gh" ]; then
-  gh release view "<target_tag>" --repo daiki-beppu/youtube-automation --json body --jq .body > /tmp/release-<target_tag>.md
+  gh release view "<target_tag>" --repo "$UPSTREAM_REPO" --json body --jq .body > /tmp/release-<target_tag>.md
 else
-  curl -fsSL "https://api.github.com/repos/daiki-beppu/youtube-automation/releases/tags/<target_tag>" \
+  curl -fsSL "https://api.github.com/repos/${UPSTREAM_REPO}/releases/tags/<target_tag>" \
     > /tmp/release-<target_tag>.json
   python3 - <<'PY' > /tmp/release-<target_tag>.md
 import json
@@ -200,9 +220,9 @@ fi
 
 ```bash
 if [ "${YT_AUTOMATION_GITHUB_MODE:-gh}" = "gh" ]; then
-  gh api repos/daiki-beppu/youtube-automation/contents/CHANGELOG.md --jq .content | base64 -d > /tmp/changelog.md
+  gh api "repos/${UPSTREAM_REPO}/contents/CHANGELOG.md" --jq .content | base64 -d > /tmp/changelog.md
 else
-  curl -fsSL https://raw.githubusercontent.com/daiki-beppu/youtube-automation/main/CHANGELOG.md \
+  curl -fsSL "https://raw.githubusercontent.com/${UPSTREAM_REPO}/main/CHANGELOG.md" \
     > /tmp/changelog.md
 fi
 
@@ -222,10 +242,10 @@ awk -v ver="$target_version" '
 
 ```bash
 if [ "${YT_AUTOMATION_GITHUB_MODE:-gh}" = "gh" ]; then
-  gh release list --repo daiki-beppu/youtube-automation --limit 50 \
+  gh release list --repo "$UPSTREAM_REPO" --limit 50 \
     --json tagName,publishedAt,isLatest
 else
-  curl -fsSL 'https://api.github.com/repos/daiki-beppu/youtube-automation/releases?per_page=50' \
+  curl -fsSL "https://api.github.com/repos/${UPSTREAM_REPO}/releases?per_page=50" \
     > /tmp/youtube-automation-releases.json
   python3 - <<'PY'
 import json
@@ -322,7 +342,8 @@ uv run yt-skills diff
 
 ```bash
 # 自スキル分の同梱版を取得し、unified diff として表示
-python - <<'PY' > /tmp/automation-update-bundled.SKILL.md
+# youtube_automation を import するため uv 管理の venv 経由で実行する
+uv run python - <<'PY' > /tmp/automation-update-bundled.SKILL.md
 from youtube_automation.cli.skills_sync import _asset_root
 
 print((_asset_root("skills") / "automation-update" / "SKILL.md").read_text(encoding="utf-8"), end="")
@@ -483,7 +504,7 @@ git add pyproject.toml uv.lock .claude/skills/
 
 ### Step 4-2. コミット
 
-`commit-convention` スキル準拠で日本語 Conventional Commits。`<target_ref>` は tag 追従では `<target_tag>`、main 追従では短縮した `<target_sha>`（例: 先頭 12 桁）にする:
+日本語 Conventional Commits 規約に準拠する。`<target_ref>` は tag 追従では `<target_tag>`、main 追従では短縮した `<target_sha>`（例: 先頭 12 桁）にする:
 
 ```bash
 git commit -m "chore: youtube-automation <target_ref> への追従"
@@ -534,4 +555,3 @@ git commit -m "chore: youtube-automation <target_ref> への追従 (#N)"
 - `docs/changelog-contract.md`（upstream リポ）— CHANGELOG.md / Release 本文の Migration セクションフォーマット契約（本スキルの入力構造定義）
 - `/automation-release`（upstream リポ）— リリース PR を作成し CHANGELOG.md を昇格させる upstream 側スキル（本スキルが読み取るリリース本文を生成する）
 - `/setup` — 追従後に `yt-doctor` で WARNING / FAILED が出た場合の再診断入口、および `[HUMAN STEP]` の書き方の参考実装
-- `commit-convention` — Phase 4 のコミットメッセージ規約

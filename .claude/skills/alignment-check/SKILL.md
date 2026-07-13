@@ -8,6 +8,10 @@ description: "Use when 音楽ムード × サムネ × タイトルの整合性�
 公開済み全コレクションの音楽プロンプト・サムネイル・タイトルを横断的に監査し、
 不一致箇所を特定。タイトルフォーマットの改定案も提示する。
 
+## 完了条件
+
+Phase 3 の整合性マトリクスを提示し、Phase 5 で AskUserQuestion による意思決定を経て `docs/plans/alignment-audit.md` を保存した時点で完了。不整合の解消（サムネ再生成等）は Next Step の各スキルへ委譲し、完了条件に含まない。
+
 ## 前提
 
 `config/channel/` が存在すること（`load_config()` でロード可能）。
@@ -20,7 +24,7 @@ description: "Use when 音楽ムード × サムネ × タイトルの整合性�
 
 ### Phase 1: 全コレクション棚卸し（サブエージェント並列）
 
-**2つのサブエージェントを並列起動**（Agent ツール）:
+**2つのサブエージェントを並列起動**（Agent ツール。Codex では同等のエージェント機能に読み替え）:
 
 **Agent 1: コレクション × サムネ × 音楽プロンプト収集**
 - `collections/live/` の全コレクションを列挙
@@ -37,7 +41,7 @@ description: "Use when 音楽ムード × サムネ × タイトルの整合性�
 
 ### Phase 2: サムネイル視覚確認
 
-Agent 1 の結果から、全コレクションのサムネイルを Read ツールで順に表示:
+Agent 1 の結果から、全コレクションのサムネイルを Read（Codex では同等の画像閲覧機能）で順に表示:
 - `collections/live/*/10-assets/thumbnail.jpg`
 - 各サムネイルについて以下を評価:
   - 明るさ（◎/○/△/✗）
@@ -69,7 +73,7 @@ Phase 1-2 の結果を統合し、各コレクションの整合性を判定:
 
 AskUserQuestion で新タイトルフォーマットを確認。
 `docs/plans/alignment-audit.md` を生成。
-必要に応じて `config/channel/content.json` のタイトルテンプレートを更新。
+AskUserQuestion で新フォーマットが承認された場合のみ `config/channel/content.json` のタイトルテンプレートを更新（承認されなければ現行のまま変更しない）。
 
 ## 障害時ガイダンス
 
@@ -98,6 +102,6 @@ AskUserQuestion で新タイトルフォーマットを確認。
 | **サムネ不一致** | 音楽ムードとサムネ雰囲気がズレ（例: lofi なのに派手な色調） | `/thumbnail <collection>` — 対象コレクションのサムネイル再生成 |
 | **音楽ミスマッチ** | テーマ・タイトルと音楽プロンプトがズレ（例: 「rain」テーマなのに upbeat） | `/collection-ideate` で企画段階から見直し、その後 `/suno` または `/lyria` で再生成 |
 | **タイトル改善のみ** | サムネ・音楽は OK だがタイトルの訴求/語彙が弱い | YouTube Studio で手動変更 + `config/channel/content.json` の `title.template` を更新 |
-| **横断的な方向性ズレ** | 複数コレクションで同じ不整合パターン | `/channel-direction` でチャンネル全体の方向性を再検討 |
+| **横断的な方向性ズレ** | 複数コレクションで同じ不整合パターン | `/channel-new`（方向性検討モード）でチャンネル全体の方向性を再検討 |
 
 再実行後は `/alignment-check` を再度走らせて解消を確認する（フィードバックループ）。

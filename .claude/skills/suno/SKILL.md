@@ -8,7 +8,16 @@ description: "Use when Suno UI 投入用の音楽プロンプトを生成する�
 コレクション用の SunoAI V5.5 音楽プロンプトを YAML で定義し、スクリプトで最終プロンプトを生成する。**インストゥルメンタル / ボーカル（歌詞あり）両モード対応**。歌詞ありの場合、`/suno` は orchestration として pattern draft 保存 → `/suno-lyric` → Style / Lyrics の `suno-prompts.json` 結合までを進める。
 
 - **インストモード**: 曲数 (`tracks_per_collection`) を指定し、ceil(N/2) 個の独立 entry をフラットに並べる（pattern 概念は廃止）。`/suno-helper` が各 entry を Suno に順次投入し、Suno 仕様で 1 Generate = 2 clip 生成されるため両 clip 採用で N clip となる
-- **ボーカルモード**: 先に `/suno` で `suno-patterns.yaml` の pattern draft を保存し、続けて `/suno-lyric` で同じ entry name の歌詞を作成してから、再度 `/suno` で Style / 情景 / タイトルと `suno-lyrics.json` を `suno-prompts.json` へ結合する
+- **ボーカルモード**: 先に `/suno` で `suno-patterns.yaml` の pattern draft を保存し、続けて `/suno-lyric` で同じ entry name の歌詞を作成してから、再度 `/suno` で Style / 情景 / タイトルと `suno-lyrics.json` を `suno-prompts.json` へ結合する。**1 pattern = 1 prompt entry = 1 採用曲**のため、必要 pattern 数 ≈ track_count（数%の試聴落選バッファを上乗せ）。インストの `ceil(N/2)` を類推適用しない（詳細は「パターンベース設計（ボーカルモード）」の計算式）
+
+## 完了条件
+
+以下がすべて満たされたとき本スキルは完了とする（各項目の詳細は後続の該当セクションが正）:
+
+1. `20-documentation/suno-patterns.yaml` と `suno-prompts.md` / `suno-prompts.json` が生成されている
+2. `uv run yt-suno-verify <collection-path>` が exit 0 で通過している
+3. reviewer の LLM semantic review で全 entry が `PASS`（`FAIL` が残る場合は完了扱いにせず残課題をユーザーへ提示する）
+4. `workflow-state.json` の `assets.music_prompts = true` と `planning.music` が更新されている
 
 ## 設定読み込みゲート
 
@@ -33,7 +42,7 @@ description: "Use when Suno UI 投入用の音楽プロンプトを生成する�
 | モード | YAML 構造 | 歌詞 | Suno 設定 |
 |---|---|---|---|
 | インストゥルメンタル | `tracks_per_collection` 由来の `ceil(N/2)` 個の独立 entry | 不要 | Custom Mode + **Instrumental ON** |
-| ボーカル | `pattern_strategy` × `tracks_per_pattern` のパターン設計 | `/suno-lyric` で事前作成 | Custom Mode + **Instrumental OFF** + Lyrics 投入 |
+| ボーカル | 必要 pattern 数 ≈ track_count（1 pattern = 1 採用曲。`ceil(N/2)` 不適用）+ `tracks_per_pattern` の再生成設計 | `/suno-lyric` で事前作成 | Custom Mode + **Instrumental OFF** + Lyrics 投入 |
 
 ### 歌詞ありの前工程
 
@@ -41,13 +50,27 @@ description: "Use when Suno UI 投入用の音楽プロンプトを生成する�
 
 `/suno-lyric` の実行は Suno クレジットを消費しない前工程なので、現実のお金のコストが発生しない限りユーザー確認は不要。`/suno-lyric` が失敗した場合は `/suno` の merge を止め、歌詞成果物を作れる状態にしてから再開する。
 
+### Generator-Reviewer Quality Gate
+
+Style プロンプト生成は generator に委譲し、品質検証は生成とは別コンテキストの reviewer が行う。Claude Code では subagent 起動として扱い、Codex では同等の別エージェント / 別コンテキスト実行に読み替える。
+
+generator は pattern draft、設定、benchmark analysis、必要な References を読んで `20-documentation/suno-prompts.md` と `20-documentation/suno-prompts.json` を作る。reviewer は生成時のメモや会話を読まず、成果物 `20-documentation/suno-prompts.json` と `/suno-lyric` の `references/review-rubric.md` のみを読んで検証する。`suno-prompts.json` の reviewer 入力は既存 consumer 互換の `name`, `style`, `lyrics` と、存在する場合のみ More Options 補助 field に限定する。`/suno` reviewer は `review_context` を要求せず、不足する theme / scene / quote 情報を外部資料で補完しない。
+
+検証順序は必ず直列にする:
+
+1. `uv run yt-suno-verify <collection-path>` を実行し、曲数・entry name・section tag・Style 文字数などの機械的検証が exit 0 で通過したことを確認する
+2. その後に reviewer が `.claude/skills/suno-lyric/references/review-rubric.md` に従って LLM semantic review を実行する
+3. reviewer は entry ごとに `PASS` / `FAIL` と理由を出す
+4. `FAIL` entry のみ generator に再生成させ、`uv run yt-suno-verify` → LLM semantic review を再実行する
+5. 再生成ループは最大 2 周。2 周後も `FAIL` が残る場合は完了扱いにせず、残課題（entry name、FAIL 理由、次に直す観点）をユーザーに提示して引き継ぐ
+
 ### スタイルバリアント（A/B テスト対応）
 
 `config/skills/suno.yaml` に `style_variants` が定義されている場合、各 entry / パターンに `style` キーで variant を指定できる。`style_strategy: mixed` なら 1 コレクション内で複数 variant を混合、`single` なら全 entry 同一 variant で統一。
 
 ### Style 自動バリエーション（entry ごとの微差付与）
 
-同一コレクション内の全 entry が同じ `genre_line`（+ `mood_descriptors`）を共有すると、Suno V5.5 は Style 第 1 行の影響が支配的なため似た曲が量産される。`bunx tayk generate-suno` は `style_variation` 設定（既定で有効）に基づき、entry ごとに texture / rhythm feel の descriptor を Style 第 1 行の末尾へ自動付与して同質化を防ぐ。
+同一コレクション内の全 entry が同じ `genre_line`（+ `mood_descriptors`）を共有すると、Suno V5.5 は Style 第 1 行の影響が支配的なため似た曲が量産される。`uv run yt-generate-suno` は `style_variation` 設定（既定で有効）に基づき、entry ごとに texture / rhythm feel の descriptor を Style 第 1 行の末尾へ自動付与して同質化を防ぐ。
 
 設計ルール:
 
@@ -56,22 +79,32 @@ description: "Use when Suno UI 投入用の音楽プロンプトを生成する�
 - **先頭 entry は base のまま**: 通し番号 0 の entry には descriptor を付けず、コレクションの基準スタイルとして保存する（単一 entry の既存コレクションは出力不変 = 後方互換）
 - **明示 override 優先**: pattern に `style: <variant-key>` がある entry は `style_variants` の genre_line をそのまま使い、自動バリエーションは付与しない（通し番号は消費する）
 - **プール定義**: `config.default.yaml::style_variation.pools` に axis 名（`texture` / `rhythm` 等）→ descriptor 配列で定義する。axis 名の辞書順で round-robin に interleave した列を循環割り当てる。チャンネル側 `config/skills/suno.yaml` では axis 単位で丸ごと置換（deep-merge のリスト置換）・axis 追加・空リスト上書きによる axis 無効化ができる
-- **設定契約**: `style_variation` は mapping、`enabled` は bool、`pools` は mapping、各 axis は `list[str]`。descriptor は非空文字列のみ有効で、契約外 shape は `bunx tayk generate-suno` が `ConfigError` で停止する
+- **設定契約**: `style_variation` は mapping、`enabled` は bool、`pools` は mapping、各 axis は `list[str]`。descriptor は非空文字列のみ有効で、契約外 shape は `uv run yt-generate-suno` が `ConfigError` で停止する
 - **語彙の制約**: descriptor に禁止形容詞（`references/suno-examples.md`）・雨音／環境音 NG ワード・楽器名の裸置き・アーティスト名を入れない。120 文字上限は descriptor 込みの Style 文で検証される
-- **重複検証**: 生成時に全 entry の Style 文（第 1 行 + 情景行）が完全一致する組があれば `bunx tayk generate-suno` が警告する
+- **重複検証**: 生成時に全 entry の Style 文（第 1 行 + 情景行）が完全一致する組があれば `uv run yt-generate-suno` が警告する
 - **無効化**: チャンネル側で `style_variation.enabled: false` を設定すると従来動作（全 entry 同一の Style 第 1 行）に戻る
+
+## 前提
+
+以下を確認し、満たさなければ前工程を案内して停止する:
+
+- `config/channel/` が存在すること（`load_config()` でロード可能）。存在しない場合は `/channel-new`（既存チャンネルは取り込みモード）を案内して停止する
+- チャンネルの音楽エンジンが Suno であること。Lyria チャンネルでは本スキルを使わず `/lyria` を案内する
+- 対象コレクション（`collections/planning/` 配下の `workflow-state.json`）が `/wf-new` で作成済みであること。無ければ `/wf-new` を案内して停止する
+- `config/skills/suno.yaml::genre_line` または `data/video_analysis/<slug>/*.json`（`suno_preset`）が利用可能であること。詳細な判定と自動準備は「前提条件チェック（hard gate）」に従う
+- ボーカルモードの merge 段階では `20-documentation/suno-lyrics.json` が必要。無ければ先に `/suno-lyric` を実行する
 
 ## Instructions
 
 ### 前提条件チェック（hard gate）
 
-**AI は `genre_line` を手書きしてはならない。** 方向性は必ずスクリプト（`bunx tayk video-analyze` の `suno_preset` 出力）由来とする。`/suno` 実行に入る最初のステップとして以下を機械的に判定し、不足データがあれば原則自動で収集する:
+**AI は `genre_line` を手書きしてはならない。** 方向性は必ずスクリプト（`uv run yt-video-analyze` の `suno_preset` 出力）由来とする。`/suno` 実行に入る最初のステップとして以下を機械的に判定し、不足データがあれば原則自動で収集する:
 
 1. `config/skills/suno.yaml` の `genre_line` を読む
 2. `config/channel/analytics.json` の `benchmark.channels[].slug` を列挙
 3. 各 slug について `data/video_analysis/<slug>/*.json` の存在を確認
 
-`benchmark.channels[].slug` は自動実行と出力パスに使うため、列挙直後に `^[A-Za-z0-9][A-Za-z0-9_-]*$` で検証する。不一致の slug が 1 件でもあれば自動準備を停止し、該当 slug を修正してから再実行する。slug を shell 文字列へ直埋めしてはいけない。実行する場合は `["uv", "run", "bunx tayk video-analyze", "--source", "benchmark", "--channel", slug, "--top", "5"]` のような argv 配列で渡す。shell 経由が避けられない環境では `shlex.quote(slug)` 相当で quote する。
+`benchmark.channels[].slug` は自動実行と出力パスに使うため、列挙直後に `^[A-Za-z0-9][A-Za-z0-9_-]*$` で検証する。不一致の slug が 1 件でもあれば自動準備を停止し、該当 slug を修正してから再実行する。slug を shell 文字列へ直埋めしてはいけない。実行する場合は `["uv", "run", "yt-video-analyze", "--source", "benchmark", "--channel", slug, "--top", "5"]` のような argv 配列で渡す。shell 経由が避けられない環境では `shlex.quote(slug)` 相当で quote する。
 
 | 状態 | 判定 | アクション |
 |---|---|---|
@@ -82,7 +115,7 @@ description: "Use when Suno UI 投入用の音楽プロンプトを生成する�
 自動準備の手順:
 
 1. `data/benchmark_*.json` が無ければ `/benchmark` 相当の収集を先行実行
-2. `data/benchmark_*.json` 取得済みなら、上記 validation 済み slug だけを対象に `bunx tayk video-analyze --source benchmark --channel <slug> --top 5` 相当を argv 配列で全 benchmark slug に実行
+2. `data/benchmark_*.json` 取得済みなら、上記 validation 済み slug だけを対象に `uv run yt-video-analyze --source benchmark --channel <slug> --top 5` 相当を argv 配列で全 benchmark slug に実行
 3. 生成された `data/video_analysis/<slug>/*.json` の `suno_preset` を fallback として採用
 4. そのまま `/suno` のパターン設計へ進む
 
@@ -98,7 +131,7 @@ description: "Use when Suno UI 投入用の音楽プロンプトを生成する�
 
 ### Suno プリセット推奨（suno_preset fallback）
 
-`data/video_analysis/<slug>/*.json` の `suno_preset.genre_line` / `suno_preset.exclude_styles` を `bunx tayk generate-suno` が fallback として参照する。`config/skills/suno.yaml` の対応キーが空のとき、全 slug 横断で集約した推奨値を採用する。ユーザーが `config/skills/suno.yaml` に override を書いた瞬間にそちらが優先される（後方互換）。
+`data/video_analysis/<slug>/*.json` の `suno_preset.genre_line` / `suno_preset.exclude_styles` を `uv run yt-generate-suno` が fallback として参照する。`config/skills/suno.yaml` の対応キーが空のとき、全 slug 横断で集約した推奨値を採用する。ユーザーが `config/skills/suno.yaml` に override を書いた瞬間にそちらが優先される（後方互換）。
 
 > **方向性は必ずスクリプト由来とする（AI 手書き禁止）**: `genre_line` 空 + `suno_preset` fallback も取れない状態で本 skill が AI 推定の `genre_line` を書き起こすことは禁止する。
 
@@ -122,11 +155,11 @@ Style テキストは以下の順序で構成する。順序を守ることで S
 
 ### 120 Character Limit
 
-Style フィールドは **120 文字以下** でなければならない。`bunx tayk generate-suno` がビルド時に超過を警告する。5-Element Order に従って要素を絞り込み、収まらない修飾語は削る。
+Style フィールドは **120 文字以下** でなければならない。`uv run yt-generate-suno` がビルド時に超過を警告する。5-Element Order に従って要素を絞り込み、収まらない修飾語は削る。
 
 ### Artist Name Prohibition
 
-**Style テキストにアーティスト名を含めてはならない。** Suno ポリシーにより生成がブロックされるか品質が低下する。禁止リストは `config/skills/suno.yaml::banned_artists` に定義されており、`bunx tayk generate-suno` が検出するとエラーで停止する。
+**Style テキストにアーティスト名を含めてはならない。** Suno ポリシーにより生成がブロックされるか品質が低下する。禁止リストは `config/skills/suno.yaml::banned_artists` に定義されており、`uv run yt-generate-suno` が検出するとエラーで停止する。
 
 ### Instrument Adjective Requirements
 
@@ -138,7 +171,7 @@ Style フィールドは **120 文字以下** でなければならない。`bun
 
 ### Lyrics Structure Auto-Reinforcement
 
-`auto_lyrics_structure: true`（デフォルト）のとき、`bunx tayk generate-suno` が歌詞構造タグを自動補完する:
+`auto_lyrics_structure: true`（デフォルト）のとき、`uv run yt-generate-suno` が歌詞構造タグを自動補完する:
 
 - **インストモード**: 歌詞先頭に `[Instrumental]`、末尾に `[Extended Outro]` を自動付加
 - **ボーカルモード**: 最終セクションが `[Outro]` または `[Extended Outro]` であることを保証
@@ -168,7 +201,7 @@ Instrument Notes: lead with felt piano, background with soft pad
 
 ### バリデーション
 
-- **全タイトルユニーク**: コレクション内で `name_en` / `name_jp` の重複は `bunx tayk generate-suno` が fail-loud で停止
+- **全タイトルユニーク**: コレクション内で `name_en` / `name_jp` の重複は `uv run yt-generate-suno` が fail-loud で停止
 - **自然なフレーズ**: AI っぽい抽象語の羅列（word salad）は禁止。具体的な情景が浮かぶタイトルにする
 - **他コレクションとの差別化**: 他コレクションのタイトルと 3 単語以上の連続一致がないこと
 
@@ -249,6 +282,8 @@ Instrument Notes: lead with felt piano, background with soft pad
 
 **pattern 概念を廃止し、`tracks_per_collection` から `ceil(N/2)` 個の独立 entry をフラットに並べる**。各 entry = 1 Generate = 2 clip 両採用。
 
+> **この `ceil(N/2)` は 2 clip 両採用のインストモード専用の公式。** ボーカルモードには類推適用してはならない — ボーカルは 1 Generate = 2 clip から 1 曲しか採用しないため、必要 pattern 数 ≈ track_count になる（「パターンベース設計（ボーカルモード）」の計算式を参照）。
+
 | キー | 役割 | 既定 |
 |---|---|---|
 | `tracks_per_collection` | 最終 clip 数 | `20` |
@@ -295,7 +330,7 @@ patterns:
 3. `config/skills/suno.yaml::tracks_per_collection` を読み曲数を確定（上書き時は yaml の `tracks:` キー）
 4. `ceil(tracks / 2)` 個の entry を順序付き tracklist として設計。**各 entry は固有の `name_jp` / `name_en` を持ち、`scenes` は 1 行のみ**
 5. style variant を割り当て（`single` なら全 entry 同一、`mixed` なら entry ごとに切替）
-6. `bunx tayk generate-suno` 実行で検証（entry 数不一致・name 重複は fail-loud）
+6. `uv run yt-generate-suno` 実行で検証（entry 数不一致・name 重複は fail-loud）
 
 ## パターンベース設計（ボーカルモード）
 
@@ -303,13 +338,27 @@ patterns:
 
 ボーカルモードのみ、パターン × 再生成回数で設計する（歌唱の発音・ピッチ精度のためベスト曲選曲運用を維持）。
 
+### 必要 pattern 数の計算式（インストの `ceil(N/2)` は不適用）
+
+**1 pattern = 1 prompt entry = 1 採用曲。必要 pattern 数 ≈ track_count（数%の試聴落選バッファを上乗せ）。**
+
+| モード | 1 Generate = 2 clip の採用 | 必要 pattern / entry 数（N = track_count） |
+|---|---|---|
+| インストゥルメンタル | 2 clip 両採用 | `ceil(N / 2)` |
+| ボーカル | **1 曲だけ** winner 採用（`yt-suno-select-tracks` が同一 prompt の clip 群から 1 曲をランダム選定、残りは stock 行き） | **≈ N（+ 数%の試聴落選バッファ）** |
+
+- インストの `ceil(N/2)` をボーカルに類推適用しない。ボーカルは 1 Generate = 2 clip 生成されても採用は 1 曲だけなので、pattern 数がほぼそのまま最終 track 数になる
+- `ceil(track_count / tracks_per_pattern)` も誤り。`tracks_per_pattern` は割り算の分母ではない（次表の注記を参照）。track_count 28 のコレクションなら pattern は 9 個ではなく約 28-30 個必要
+- 実績値（vocal 下流チャンネル）: pattern 55 → 最終 55 曲、pattern 40（複数 scene 込み entry 49）→ 最終 49 曲
+
 | キー | 役割 | 既定 |
 |---|---|---|
 | `pattern_strategy` | `mixed` / `single` | `mixed` |
-| `tracks_per_pattern` | パターンあたりの再生成回数 | `3` |
+| `tracks_per_pattern` | パターンあたりの再生成回数（最終採用数には影響しない） | `3` |
 
 - `single`: 1 つの統合情景フレーズにまとめ、同一プロンプトを `tracks_per_pattern` 回生成
 - `mixed`: 感情の起伏を N 個のパターンに分割（典型 4: 静寂 → 開放 → 親密 → 動き）
+- **`pattern_strategy` / `tracks_per_pattern` は 1 パターンあたりの再生成回数の設計であり、最終採用数には影響しない（採用は常に 1 グループ 1 曲）。** `tracks_per_pattern` を増やすと `(Take N)` 展開で同一曲の再生成候補が増えるだけで、コレクションの曲数（= 別々の曲の数 = pattern 数）は増えない。試聴でベストの take を選んだ残りは落選する
 - ボーカルの最終 prompt entry name は `tracks_per_pattern` 分だけ展開する。単一 scene は `{name_jp} — {name_en} (Take N)`、複数 scene は `{name_jp} — {name_en} (Variation S) (Take N)` とし、`/suno-lyric` の `suno-lyrics.json` も同じ展開後 name を全件持つ
 
 ### 曲の長さ（V5.5）
@@ -391,7 +440,7 @@ patterns:
 ### Step 2: スクリプトで suno-prompts.md を生成
 
 ```bash
-bunx tayk generate-suno <collection-path>
+uv run yt-generate-suno <collection-path>
 ```
 
 `config/skills/suno.yaml` の `genre_line` + `exclude_styles` + `style_influence` をパターンに自動付加して `suno-prompts.md` と `suno-prompts.json` を生成する。ボーカルモードでは `tracks_per_pattern` 展開後の entry `name` を使い、同階層の `suno-lyrics.json` から同名 lyrics を Style とマージする。保存後、`workflow-state.json` の `assets.music_prompts = true` に更新する。
@@ -399,19 +448,21 @@ bunx tayk generate-suno <collection-path>
 生成後に成果物を検証する:
 
 ```bash
-bunx tayk suno-verify <collection-path>
+uv run yt-suno-verify <collection-path>
 ```
 
-`suno-prompts.json` / `suno-lyrics.json` の展開後 entry 数、entry name、歌詞構造、`genre_line` 文字数を検証し、exit 0 を確認してから Suno UI へ投入する。
+`suno-prompts.json` / `suno-lyrics.json` の展開後 entry 数、entry name、歌詞構造、`genre_line` 文字数を検証し、exit 0 を確認する。その後、別コンテキスト reviewer が `suno-prompts.json` のみを読み、`.claude/skills/suno-lyric/references/review-rubric.md` に従って LLM semantic review を実行し、entry ごとに `PASS` / `FAIL` + 理由を出す。reviewer は `name`, `style`, `lyrics` と、存在する場合のみ More Options 補助 field だけを判定材料にし、`review_context` 欠落を `/suno` entry の failure reason にしない。`FAIL` entry のみ最大 2 周まで generator subagent（Codex では別コンテキスト実行）に再生成させる。全 entry が `PASS` した後にだけ Suno UI へ投入する。上限到達時に `FAIL` が残る場合は Step 3 へ進まず、残課題をユーザーに提示する。
 
 ### Step 3: `/suno-helper` で自動投入（推奨）
 
 `suno-prompts.json` を Chrome 拡張（`extensions/suno-helper/`）が読み取り、連続実行する。
 
-1. **拡張をビルドしてロード**（初回のみ）: `pnpm install && pnpm build` → Chrome で `chrome://extensions` → `.output/chrome-mv3/` を選択
-2. **サーバー起動**: `bunx tayk collection-serve collections/planning/<theme>` → `http://localhost:7873/suno/prompts.json` で配信
+1. **拡張をビルドしてロード**（初回のみ）: `pnpm install && pnpm build` → `mkdir -p ~/chrome-extensions/suno-helper && rsync -a --delete .output/chrome-mv3/ ~/chrome-extensions/suno-helper/` → Chrome で `chrome://extensions` → `~/chrome-extensions/suno-helper/` を選択
+2. **サーバー起動**: `uv run yt-collection-serve "$CHANNEL_DIR/collections/planning" --allow-extension suno-helper` → `http://localhost:7873/collections` と `http://localhost:7873/collections/<id>/suno/prompts.json` で配信
 3. **Suno を開く**: Chrome で Custom Mode 画面（ボーカルは **Instrumental OFF**）
 4. **取得 → 連続実行**: 拡張ポップアップでデータ取得 → 全パターンを連続実行。スキップされた entry は再実行ボタンで再投入可能
+
+`--allow-extension suno-helper` は Chrome の profile preferences から unpacked 拡張 ID を検出し、`chrome-extension://<id>` の exact origin lock として使う。起動ログの `detected extension: suno-helper -> <id> (chrome-extension://<id>)` を確認し、検出 0 件・複数 ID 競合・Preferences 読み取り不可・Preferences JSON parse failure で失敗した場合のみ `--allow-origin "chrome-extension://<EXTENSION_ID>"` を fallback として手動指定する。`GET /auth/token` と `POST /collections/<id>/downloaded` は exact origin lock がないと 403 になる。
 
 UI 変更で注入先セレクタが外れた場合は `extensions/shared/dom.ts` の `SELECTORS` を保守する。
 

@@ -44,6 +44,10 @@ Phase 3: 公開             /wf-next    動画→概要欄→アップロード�
       "suno_playlist_url": null
     }
   },
+  "scene_phrases": {
+    "en": "string",
+    "<lang>": "string"
+  },
   "assets": {
     "thumbnail": false,
     "loop_video": false,
@@ -84,15 +88,21 @@ Phase 3: 公開             /wf-next    動画→概要欄→アップロード�
 | `thumbnail` | boolean | サムネイル生成+承認済み（`10-assets/thumbnail.jpg`） |
 | `loop_video` | boolean / `"failed"` | ループ動画生成済み（`10-assets/loop.mp4`） |
 | `music_prompts` | boolean | 音楽プロンプト/composition 生成済み |
-| `music_downloaded` | boolean | Suno 楽曲のダウンロード完了（`/suno-helper` が記録）。判定は primary: `02-Individual-music/` のファイル実在、secondary: 本フラグ |
+| `music_downloaded` | boolean | Suno パスで `/suno-helper` の一括 DL 完了を示すフラグ（`02-Individual-music/` に音源が揃った状態）。`raw_master` 生成前段の DL 完了を独立追跡する。判定は primary: `02-Individual-music/` のファイル実在、secondary: 本フラグ。`yt-init-collection` の初期状態には含まれず、DL 完了時に遅延追加される |
 | `raw_master` | string / null | 自動生成された raw master のファイル名（/masterup or /lyria 出力） |
 | `master_audio` | string / null | ユーザーがミキシング+マスタリングした最終マスターのファイル名。`workflow.wf_next.skip_manual_mastering: true`（raw=final 運用）のチャンネルでは `/wf-next` が `raw_master` と同じファイル名を自動設定する |
 | `master_video` | string / null | 生成されたマスター動画のファイル名 |
 | `description` | boolean | YouTube 概要欄生成済み（`20-documentation/descriptions.md`） |
 
+`music_downloaded: true` かつ `raw_master: null` は、Suno 楽曲が DL 済みで raw master（クロスフェード結合出力）が未生成の中間状態を表す。
+
+### scene_phrases フィールド
+
+多言語タイトル用の scene phrase 辞書（言語コード → phrase）。`uv run yt-populate-scene-phrases` が投入する optional top-level state（詳細: `references/scene_phrases.md`）。単一言語チャンネルや未投入のコレクションでは存在しない。
+
 ### music_pair_selection フィールド
 
-`bunx tayk suno-select-tracks --allow-best-effort-over-max` で、全候補が `pair_selection.max_song_sec` を超過した prompt から最短候補を例外採用した場合のみ populate される optional top-level state。通常選曲成功時は読み書きしない。
+`uv run yt-suno-select-tracks --allow-best-effort-over-max` で、全候補が `pair_selection.max_song_sec` を超過した prompt から最短候補を例外採用した場合のみ populate される optional top-level state。通常選曲成功時は読み書きしない。
 
 | フィールド | 型 | 説明 |
 |-----------|-----|------|

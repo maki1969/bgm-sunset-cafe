@@ -7,6 +7,12 @@ description: "Use when YouTube 概要欄を Complete Collection 形式で自動�
 
 コレクション用の YouTube 概要欄を自動生成します。ファーストビューに情景フックとタイムスタンプ（チャプター）を配置し、シーン描写・Perfect for セクション・Usage & Attribution・ハッシュタグで構成します。
 
+## 完了条件
+
+- 品質チェック（後述チェックリスト）の全項目を満たした概要欄・タイトル案・タグが `20-documentation/descriptions.md` に保存されている
+- `uv run yt-title-duplicate-check` を実行し、100 codepoint 超過が無く、重複 warning はこの段階で見直し済み
+- `workflow-state.json` の `description.generated = true` に更新済み
+
 ## 設定読み込みゲート
 
 前提確認や Step 1 に入る前に、以下を必ず Read（Codex では同等のファイル閲覧）で開く。SKILL.md の説明や記憶から設定値を推測しない。
@@ -28,6 +34,8 @@ description: "Use when YouTube 概要欄を Complete Collection 形式で自動�
 
 - コレクションの動画が完成し、YouTube 概要欄が必要なとき
 - Complete Collection の概要欄を作成するとき
+
+前工程は `/videoup`（マスター動画生成）。`/wf-next` の公開フローでは `/videoup` と並列に起動される。
 
 ## Quick Reference
 
@@ -96,6 +104,16 @@ $ARGUMENTS
 
 ### タイムスタンプ生成手順
 
+まず skill-config の `chapters_enabled`（既定 `true`）を確認し、この節の実行可否を分岐する:
+
+- **`chapters_enabled: true`（既定）**: 以下の手順 1〜5 をそのまま実行する
+- **`chapters_enabled: false`**（BGM / ASMR 等、章運用を廃止したチャンネル向けの標準 opt-out）: 以下をすべて skip する
+  - タイムスタンプ列（チャプター行・テーマ見出し行）の生成。概要欄にタイムスタンプ列を含めず、「最低3チャプター」要件も適用しない
+  - `detect_duplicate_track_titles()` → LLM リネーム → `apply_track_display_names()` の重複トラック名処理一式（`workflow-state.json` への `track_display_names` 永続化を含む。既存値にも触れない）
+  - **skip しないもの**: 構造化メタブロック（Genre / Vibe / Best for）・Music Time セパレータ・playlist 名（💽 コレクション名行）・CTA・hashtag は変わらず生成する
+
+以下の手順 1〜5 は `chapters_enabled: true` の場合のみ実行する。
+
 1. **個別トラックがある場合**（`02-Individual-music/`）: `metadata_generator.py` の `analyze_audio_files()` で自動計算
    - master をループ生成しているコレクション（`yt-generate-master --loop N` / `--target-duration`）で**全ループ分のチャプター**を展開する場合は `generate_timestamps(loops=N)` / `format_timestamps_text(loops=N)` を使う。2 周目以降の開始秒は 1 周目と同じクロスフェード算術で連続計算される。2 周目以降のタイトルは 1 周目と同一になるため、チャプター名をユニークにしたいチャンネルでは各行の `loop` フィールド（1 始まり）を手掛かりに LLM リネームで装飾する（1 ループ分のみ載せる従来運用は `loops=1` のままで変更なし）
 2. ファイル名規約 `\d+-pattern-[a-d]` を持つコレクションでは、`format_timestamps_text()` がテーマ見出し（`── Pattern A: <name> ──`）と楽曲行（`00:00 Track 1`）を組み合わせた **個別楽曲単位** のタイムスタンプを返す。テーマ見出し行は YouTube のチャプター parser に拾われないよう先頭 timestamp を持たない（重複 timestamp は chapter list 全体を無効化する）
@@ -139,7 +157,7 @@ skill-config (`.claude/skills/video-description/config.default.yaml` / 上書き
 続けて、`descriptions.md` に保存する前に過去 live タイトルとの重複 warning を確認する（`yt-title-duplicate-check` は 100 codepoint 超過も検出し、超過時は `--strict` に関係なく exit 1 になる）:
 
 ```bash
-bunx tayk title-duplicate-check "$COLLECTION_DIR" --title "$PROPOSED_TITLE"
+uv run yt-title-duplicate-check "$COLLECTION_DIR" --title "$PROPOSED_TITLE"
 ```
 
 - `タイトル全体` / `タイトル後半` / 長い `タイトル末尾` が過去タイトルと一致した warning は、アップロード直前まで持ち越さずこの段階で見直す
@@ -159,8 +177,8 @@ bunx tayk title-duplicate-check "$COLLECTION_DIR" --title "$PROPOSED_TITLE"
 1. **誇張表現回避**: Epic, Ultimate 等を避け Ancient, Enchanted 等を使用 — 誇張は CTR を下げる傾向があり、チャンネルブランドの信頼性も損なう
 2. **AI 透明性**: Usage & Attribution セクションを含める — AI 生成コンテンツの透明性維持はコミュニティとの信頼関係の基盤
 3. **SEO 最適化**: `config/channel/content.json` の `tags.base` に基づく戦略的キーワード — YouTube 検索とおすすめアルゴリズムの両方で発見性を高める
-4. **ハッシュタグ**: 13個（base + theme固有）— YouTube は概要欄の最初の3ハッシュタグをタイトル下に表示するため、数と順序が重要
-5. **タイムスタンプ必須**: `00:00` 始まり、3チャプター以上 — YouTube がチャプターを自動認識し、検索結果にプレビュー表示される
+4. **ハッシュタグ**: `config/channel/content.json::descriptions.hashtags` が単一ソース（実装 `metadata_generator.py` は設定値をそのまま出力する。個数の目安は `/channel-new` の config-generation-rules と同じ **5 個程度**）— YouTube は概要欄の最初の3ハッシュタグをタイトル下に表示するため、順序が重要
+5. **タイムスタンプ必須**: `00:00` 始まり、3チャプター以上 — YouTube がチャプターを自動認識し、検索結果にプレビュー表示される（`chapters_enabled: false` のチャンネルはタイムスタンプ列を出力しないため対象外）
 
 ### Cards（YouTube Studio で手動設定）
 
@@ -178,9 +196,9 @@ bunx tayk title-duplicate-check "$COLLECTION_DIR" --title "$PROPOSED_TITLE"
 - [ ] 誇張表現なし（Epic/Ultimate等 不使用）
 - [ ] AI 透明性あり（Usage & Attribution セクション）
 - [ ] チャンネル CTA 含む
-- [ ] ハッシュタグ 13個（base + theme）
+- [ ] ハッシュタグが `config/channel/content.json::descriptions.hashtags` と一致（個数の目安は 5 個程度）
 - [ ] モバイル読みやすさ（セクション区切り）
-- [ ] タイムスタンプあり（00:00 始まり、3チャプター以上）
+- [ ] タイムスタンプあり（00:00 始まり、3チャプター以上。`chapters_enabled: false` のチャンネルはタイムスタンプ列なしで OK）
 - [ ] カードセクション含む（タイミング・テキスト・リンク先）
 
 ### 概要欄保存

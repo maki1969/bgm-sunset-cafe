@@ -8,11 +8,20 @@ description: "Use when /benchmark と /viewer-voice の TTP ベンチマーク�
 `/benchmark` と `/viewer-voice` で収集したベンチマークデータ + コメントデータを読み込み、徹底的に分析してレポートを生成する。
 初回チャンネル開設フローは `/channel-new` で TTP 対象確認まで完結するため、本スキルは深掘り分析や方向性の再検討が必要なときに追加で実行する。
 
-**前提**: `/channel-new` で TTP 対象確認が完了し、`/benchmark` と `/viewer-voice` を実行済みで、以下のデータが存在すること:
-- `data/benchmark_YYYYMMDD.json` — 競合チャンネルの動画データ
-- `data/comments_YYYYMMDD.json` — 競合動画のコメント
-- `docs/benchmarks/*.md` — 各チャンネルの個別レポート
-- `docs/benchmarks/thumbnails/` — サムネイル画像（ある場合）
+## 完了条件
+
+Step 2〜5 の分析結果を `docs/channel-research.md` に保存し（Step 6）、Step 7 の次アクション案内を提示した時点で完了。
+
+## 前提
+
+`/channel-new` で TTP 対象確認が完了し、`/benchmark` と `/viewer-voice` を実行済みで、以下のデータが存在すること:
+
+- `data/benchmark_YYYYMMDD.json` — 競合チャンネルの動画データ（無ければ先に `/benchmark` を案内して停止）
+- `data/comments_YYYYMMDD.json` — 競合動画のコメント（無ければ先に `/viewer-voice` を案内して停止）
+- `docs/benchmarks/*.md` — 各チャンネルの個別レポート（無ければ先に `/benchmark` を案内して停止）
+- `docs/benchmarks/thumbnails/` — サムネイル画像（ある場合。無ければ Step 4 は `.md` 内の `thumbnail_analysis` 参照に切り替え）
+
+存在確認は Step 0 で機械的に行い、欠けている種別が 1 つでもあれば Step 1 以降へ進まない。
 
 ## TTP 原則（ベンチマーク参照）
 
@@ -22,7 +31,7 @@ description: "Use when /benchmark と /viewer-voice の TTP ベンチマーク�
 コメントに現れる利用シーンの語彙、勝ち動画の共通要素。
 これらをそのまま自チャンネルの初期値として転写し、差別化はその上に重ねる。
 
-既存実装の参照: `.claude/skills/thumbnail/SKILL.md` の TTP Swap モード、
+既存実装の参照: `.claude/skills/thumbnail/SKILL.md` の `single_step` モード（TTP 推奨実装）、
 `src/youtube_automation/utils/metadata_generator.py` の TTP 形式タイトル生成。
 
 ## Instructions
@@ -46,8 +55,8 @@ ls data/benchmark_*.json data/comments_*.json docs/benchmarks/*.md
 ### Step 1: データ読み込み
 
 以下のファイルを読む:
-1. `data/` 内の最新の `benchmark_*.json`
-2. `data/` 内の最新の `comments_*.json`
+1. `data/` 内の更新時刻が最新の `benchmark_*.json`（`ls -t data/benchmark_*.json | head -1` で取得できるもの）
+2. `data/` 内の更新時刻が最新の `comments_*.json`（`ls -t data/comments_*.json | head -1` で取得できるもの）
 3. `docs/benchmarks/` 内の全 `.md` ファイル
 
 ### Step 2: 競合マトリクス作成
@@ -62,7 +71,7 @@ ls data/benchmark_*.json data/comments_*.json docs/benchmarks/*.md
 - **成長段階**: 各チャンネルの推定フェーズ（立ち上げ/成長/安定/停滞）
 - **投稿トレンド**: 加速/減速/安定
 - **勝ちパターン**: 高再生数動画の共通点
-- **TTP 対象**: 上記から自チャンネルに転写すべき構造・パターン・型を明示（後段 `/channel-direction` の入力になる）
+- **TTP 対象**: 上記から自チャンネルに転写すべき構造・パターン・型を明示（後段 `/channel-new` 方向性検討モードの入力になる）
 
 ### Step 3: コンテンツ戦略分析
 
@@ -85,7 +94,7 @@ ls data/benchmark_*.json data/comments_*.json docs/benchmarks/*.md
 
 ### Step 4: サムネイル分析
 
-`docs/benchmarks/thumbnails/` のサムネイル画像を Read ツールで読み込み（画像対応）:
+`docs/benchmarks/thumbnails/` のサムネイル画像を Read（Codex では同等の画像閲覧機能）で読み込み:
 
 - **構図パターン**: キャラ配置、テキスト位置、背景スタイル
 - **色使い**: 暖色/寒色、明暗、彩度
@@ -137,7 +146,7 @@ ls data/benchmark_*.json data/comments_*.json docs/benchmarks/*.md
 
 ### Step 7: 次アクション案内
 
-「分析レポートが完成しました。方向性を見直す場合は `/channel-direction`、現在の方針で制作に進む場合は `/wf-new` に進めます。」
+「分析レポートが完成しました。方向性を見直す場合は `/channel-new`（方向性検討モード）、現在の方針で制作に進む場合は `/wf-new` に進めます。」
 
 ## 障害時ガイダンス
 
@@ -152,5 +161,5 @@ ls data/benchmark_*.json data/comments_*.json docs/benchmarks/*.md
 - `/channel-new` → 前提: TTP 対象確認 / 初回 config / persona / branding
 - `/benchmark` → 前提: 承認済み TTP 対象の動画データ収集
 - `/viewer-voice` → 前提: コメント収集と視聴者インサイト分析
-- `/channel-direction` → 任意: 方向性の再検討
+- `/channel-new`（方向性検討モード） → 任意: 方向性の再検討
 - `/wf-new` → 初回コレクション制作

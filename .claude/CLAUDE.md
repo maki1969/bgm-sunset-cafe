@@ -35,6 +35,8 @@ Claude はこのリポジトリ上で **「BGM チャンネルを運営して収
 | **TTP（徹底的にパクる）** | ベンチマーク競合（`config/channel/analytics.json::benchmark.channels`）の **型** をまず転写する。独自性は転写の後で出す |
 | **Complete Collection 原則** | 投稿は 1 完成形 = 1 動画。途中状態の試作品をアップロードしない |
 | **誇張禁止** | タイトル / サムネに「衝撃」「ヤバい」等の煽りを入れない。長期チャンネル登録に資するブランディングを優先 |
+| **自律実行** | ユーザー確認が必須でない限り、合理的な仮定を置いて調査・実装・検証・簡潔な報告まで止まらず進める |
+| **確認境界** | 公開、削除、課金 API、外部投稿、機密情報、不可逆操作は明示確認を取ってから実行する |
 | **Fail Fast** | 設定ミスや欠損データはエラーで早期に止める。フォールバックで握りつぶさない（`utils/exceptions.py` のドメイン例外を使う） |
 
 ### 判断の前に読むべきもの
@@ -97,7 +99,7 @@ BGM 系チャンネル共通の TTP / 失敗パターン。**個別チャンネ�
 
 | コマンド | 用途 | 経路 |
 |---|---|---|
-| `/lyria` | Vertex AI Lyria 3 で API 自動生成（DJ フェーズ展開） | API → WAV 直接出力 |
+| `/lyria` | Vertex AI Lyria 3 で API 自動生成（プロンプト + API 入力パラメータ設計） | API → WAV 直接出力 |
 | `/suno` | SunoAI V5.5 向けプロンプト生成（ボーカルは `/suno-lyric` で歌詞生成）→ Suno UI で人手生成 → `/masterup` でクロスフェード | UI 経由 → MP3 → マスター化 |
 | `/masterup` | Suno で生成した曲を DL + クロスフェードマスター化 | `/suno` の後工程 |
 
@@ -151,7 +153,7 @@ ffmpeg / Veo / Lyria / 画像生成 API を呼ぶスキル（`/videoup` / `/mast
 
 | エンジン | プロンプト作成 | 楽曲生成 | マスター化 | 後工程 |
 |---|---|---|---|---|
-| `lyria` | `/lyria` で composition.json 設計 | Vertex AI API で自動生成 | API が WAV 直接出力（`/masterup` 不要） | `/videoup` |
+| `lyria` | `/lyria` でプロンプト + API 入力パラメータ設計 | Vertex AI API で自動生成 | API が WAV 直接出力（`/masterup` 不要） | `/videoup` |
 | `suno` | `/suno` で Style + Lyrics 生成 | Suno UI で人手生成 | `/masterup` で DL + クロスフェード | `/videoup` |
 
 > 既存シリーズの途中でエンジンを切り替えると音色が割れる。シリーズ単位で固定すること。
@@ -208,7 +210,7 @@ ffmpeg / Veo / Lyria / 画像生成 API を呼ぶスキル（`/videoup` / `/mast
 ### 認証
 
 - `auth/client_secrets.json` / `auth/token.json` / `.env` は **絶対にコミットしない**
-- シークレット解決順序: `os.environ` → `op read`（1Password CLI）→ `ConfigError`
+- シークレット解決順序: `os.environ` → `op read`（1Password CLI）→ `ConfigError`。`YOUTUBE_AUTOMATION_DISABLE_OP_READ=1` の場合は `op read` をスキップし、通常テストではこの opt-out を既定有効化する
 
 ---
 
@@ -222,3 +224,31 @@ ffmpeg / Veo / Lyria / 画像生成 API を呼ぶスキル（`/videoup` / `/mast
 | 同梱版との差分を見たい | `uv run yt-skills diff --asset claude-md` |
 
 > `--force` は `.claude/CLAUDE.md` のみを上書きする。`.claude/CLAUDE.local.md` には触れない。
+
+---
+
+## 9. fork 運用者向け: upstream owner 参照の一覧
+
+upstream リポジトリは `daiki-beppu/youtube-automation` を official upstream として前提にしている。upstream を fork して独自運用する場合、GitHub owner の固定参照が fork とズレて生成物・案内コマンドに齟齬を生むため、fork 側で以下を書き換える（パスはいずれも upstream リポジトリ内）。
+
+### 単一ソース（コード）
+
+- `src/youtube_automation/cli/automation_update_refs.py` の `UPSTREAM_REPO` 定数 — `yt-automation-update` の official upstream 検証（サプライチェーン保護の意図的ガード）と `yt-doctor` の suggested command、および `/automation-update` / `/ext-install` の `gh` / `curl` コマンド（実行時に定数から導出）はすべてここから決まる。fork ではまずこの定数を自 fork に変更する
+
+### 固定参照が残るファイル（`UPSTREAM_REPO` から導出されない。fork 後に手で書き換える）
+
+| ファイル | 残存箇所 |
+|---|---|
+| `.claude/CLAUDE.template.md` | このファイル自身（冒頭・§7・§8・本節の upstream 表記） |
+| `.claude/skills/setup/SKILL.md` | bootstrap 用 `uv add git+...`（パッケージ導入前に実行するため定数から導出できない） |
+| `.claude/skills/automation-update/SKILL.md` | 冒頭 prose と Step 1-0 の既定値表記、cleanup guide への doc リンク |
+| `.claude/skills/ext-install/SKILL.md` | `gh` 未導入時の手動ダウンロード fallback 用 Release ページ URL、Step 0 の既定値表記 |
+| `.claude/skills/automation-release/references/*.md` | リリースチェックリスト / CHANGELOG 昇格手順内の URL 例 |
+| `.claude/skills/channel-new/references/claude-md-template.md` / `gcp-bootstrap.md` | upstream リポジトリ名の説明 |
+| `src/youtube_automation/cli/skills_sync/__init__.py` | module docstring の導入コマンド例 |
+
+上記一覧は代表箇所のポインタであり、全箇所の機械的な列挙は upstream リポジトリで以下を実行する:
+
+```bash
+rg -n "daiki-beppu/youtube-automation"
+```

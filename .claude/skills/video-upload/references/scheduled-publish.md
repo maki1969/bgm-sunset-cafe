@@ -86,7 +86,7 @@ YouTube Data API の `status.publishAt` を使った予約公開の正しい設�
 `--plan` はアップロード API は叩かないが、予約日時計算のため YouTube read API を呼ぶ場合がある。
 
 ```bash
-bunx tayk upload-collection --plan -c <COLLECTION_NAME>
+uv run yt-upload-collection --plan -c <COLLECTION_NAME>
 ```
 
 - 予約公開時 → `📅 公開予定: 2026-06-15T20:00:00+09:00`
@@ -144,7 +144,7 @@ curl -H "Authorization: Bearer $(gcloud auth print-access-token)" \
 
 ## 関連
 
-- `agents/collection_uploader.py::_calculate_publish_at` — スケジュール計算ロジック
-- `agents/collection_uploader.py::_scheduling_enabled` — 有効性判定ヘルパー（#647）
+- `agents/_published_dates.py::_calculate_publish_at` — スケジュール計算ロジック（`CollectionUploader` が mixin 経由で使用）
+- `agents/_published_dates.py::_scheduling_enabled` — 有効性判定ヘルパー（#647、`collection_uploader.py` から re-export）
 - `agents/youtube_auto_uploader.py::_normalize_publish_at` — `status.publishAt` の UTC 正規化
 - YouTube Data API: <https://developers.google.com/youtube/v3/docs/videos>
